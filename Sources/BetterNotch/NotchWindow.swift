@@ -1,0 +1,199 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// Shared notch state (size, open/closed).
+final class NotchState: ObservableObject {
+    @Published var isExpanded = false
+    @Published var notchSize = CGSize(width: 200, height: 32)
+    @Published var hasHardwareNotch = false
+    @Published var audioActive = false
+    @Published var audioError: String?
+
+    /// Notch size with a small built-in bleed plus the user's fine-tune adjustments.
+    /// macOS reports the notch a little smaller than the physical cutout, so we always
+    /// cover a bit more; otherwise the real notch peeks out underneath.
+    func fittedNotchSize(_ s: AppSettings) -> CGSize {
+        let bleed: CGSize = hasHardwareNotch ? Layout.notchBleed : .zero
+        return CGSize(width: max(80, notchSize.width + bleed.width + s.widthAdjust),
+                      height: max(16, notchSize.height + bleed.height + s.heightAdjust))
+    }
+}
+
+enum Layout {
+    static let topRadius: CGFloat = 8          // top corners curving into the menu bar
+    static let notchBleed = CGSize(width: 2, height: 2)   // always cover slightly more than the notch
+    static let panelBody: CGFloat = 202        // expanded height below the notch
+    static let panelSize = CGSize(width: 680, height: 380)   // room for the glow
+
+    static func wingWidth(notchHeight: CGFloat) -> CGFloat { notchHeight + 16 }
+}
+
+enum NotchGeometry {
+    static func targetScreen(_ choice: DisplayChoice) -> NSScreen? {
+        switch choice {
+        case .notch:
+            return NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens.first
+        case .main:
+            return NSScreen.screens.first ?? NSScreen.main
+        }
+    }
+
+    /// Measures the notch from the screen, so it fits every notched Mac.
+    static func notchSize(on screen: NSScreen) -> (CGSize, Bool) {
+        if screen.safeAreaInsets.top > 0,
+           let left = screen.auxiliaryTopLeftArea,
+           let right = screen.auxiliaryTopRightArea {
+            let width = screen.frame.width - left.width - right.width
+            return (CGSize(width: width, height: screen.safeAreaInsets.top), true)
+        }
+        let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
+        return (CGSize(width: 200, height: max(menuBar, 24)), false)
+    }
+}
+
+final class NotchPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class NotchWindowController {
+    private let panel: NotchPanel
+    private let state: NotchState
+    private let player: NowPlayingModel
+    private let settings: AppSettings
+    private var screen: NSScreen?
+    private var hoverTimer: Timer?
+    private var insideSince: Date?
+    private var outsideSince: Date?
+    private var clickMonitor: Any?
+    private var cancellables = Set<AnyCancellable>()
+
+    init(state: NotchState, player: NowPlayingModel, settings: AppSettings, driver: SpectrumDriver) {
+        self.state = state
+        self.player = player
+        self.settings = settings
+
+        panel = NotchPanel(
+            contentRect: NSRect(origin: .zero, size: Layout.panelSize),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isFloatingPanel = true
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.isMovable = false
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+
+        let root = NotchRootView(state: state, player: player, settings: settings, driver: driver)
+        let host = FirstMouseHostingView(rootView: root)
+        host.frame = NSRect(origin: .zero, size: Layout.panelSize)
+        panel.contentView = host
+
+        layout()
+        panel.orderFrontRegardless()
+
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in self?.layout() }
+
+        settings.$display.dropFirst().receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.layout() }
+            .store(in: &cancellables)
+
+        // Click-to-open: global mouse monitor (works without extra permissions)
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            self?.handleGlobalClick()
+        }
+
+        hoverTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            self?.tickHover()
+        }
+    }
+
+    private func layout() {
+        guard let screen = NotchGeometry.targetScreen(settings.display) else { return }
+        self.screen = screen
+        let (size, hardware) = NotchGeometry.notchSize(on: screen)
+        state.notchSize = size
+        state.hasHardwareNotch = hardware
+        let p = Layout.panelSize
+        panel.setFrame(NSRect(x: screen.frame.midX - p.width / 2, y: screen.frame.maxY - p.height,
+                              width: p.width, height: p.height), display: true)
+    }
+
+    private var collapsedHotRect: NSRect? {
+        guard let s = screen?.frame else { return nil }
+        let notch = state.fittedNotchSize(settings)
+        let wings = player.hasTrack || state.audioActive
+        let w = notch.width + (wings ? 2 * Layout.wingWidth(notchHeight: notch.height) : 0)
+        return NSRect(x: s.midX - w / 2, y: s.maxY - notch.height - 2, width: w, height: notch.height + 4)
+    }
+
+    private var expandedRect: NSRect? {
+        guard let s = screen?.frame else { return nil }
+        let notch = state.fittedNotchSize(settings)
+        let w = settings.cardSize.width + 2 * Layout.topRadius
+        let h = notch.height + Layout.panelBody
+        return NSRect(x: s.midX - w / 2, y: s.maxY - h, width: w, height: h + 2).insetBy(dx: -12, dy: -12)
+    }
+
+    private func handleGlobalClick() {
+        guard settings.expandTrigger == .click, !state.isExpanded,
+              let hot = collapsedHotRect, hot.contains(NSEvent.mouseLocation) else { return }
+        expand()
+    }
+
+    private func expand() {
+        state.isExpanded = true
+        panel.ignoresMouseEvents = false
+        player.refresh()
+        if settings.hapticFeedback {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+    }
+
+    private func collapse() {
+        state.isExpanded = false
+        panel.ignoresMouseEvents = true
+    }
+
+    /// Polls the mouse globally, so clicks pass through to the menu bar while closed.
+    private func tickHover() {
+        guard let hot = collapsedHotRect, let expanded = expandedRect else { return }
+        let mouse = NSEvent.mouseLocation
+
+        if state.isExpanded {
+            if expanded.contains(mouse) {
+                outsideSince = nil
+            } else {
+                if outsideSince == nil { outsideSince = Date() }
+                if let t = outsideSince, Date().timeIntervalSince(t) >= settings.collapseDelay {
+                    outsideSince = nil
+                    collapse()
+                }
+            }
+            return
+        }
+
+        guard settings.expandTrigger == .hover else { return }
+        if hot.contains(mouse) {
+            if insideSince == nil { insideSince = Date() }
+            if let t = insideSince, Date().timeIntervalSince(t) >= settings.hoverDelay {
+                insideSince = nil
+                expand()
+            }
+        } else {
+            insideSince = nil
+        }
+    }
+}
