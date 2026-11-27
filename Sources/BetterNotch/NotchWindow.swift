@@ -72,6 +72,8 @@ final class NotchWindowController {
     private var outsideSince: Date?
     private var clickMonitor: Any?
     private var cancellables = Set<AnyCancellable>()
+    /// `--preview-expanded`: keep the notch open (for screenshots and UI work).
+    private let pinnedOpen = CommandLine.arguments.contains("--preview-expanded")
 
     init(state: NotchState, player: NowPlayingModel, settings: AppSettings, driver: SpectrumDriver) {
         self.state = state
@@ -117,6 +119,10 @@ final class NotchWindowController {
 
         hoverTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             self?.tickHover()
+        }
+
+        if pinnedOpen {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.expand() }
         }
     }
 
@@ -173,7 +179,7 @@ final class NotchWindowController {
         let mouse = NSEvent.mouseLocation
 
         if state.isExpanded {
-            if expanded.contains(mouse) {
+            if pinnedOpen || expanded.contains(mouse) {
                 outsideSince = nil
             } else {
                 if outsideSince == nil { outsideSince = Date() }

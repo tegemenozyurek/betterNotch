@@ -9,6 +9,15 @@
   A real-time audio visualizer, now-playing info and media controls that live around the notch.
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/notch-expanded.png" width="620" alt="betterNotch expanded: album art, song info, live visualizer and playback controls under the notch">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/notch-collapsed.png" width="620" alt="betterNotch collapsed: album art and a mini visualizer on either side of the notch, with a neon glow">
+  <br><sub>Closed: artwork and a live mini visualizer around the notch, with the neon glow. Hover to open the full player above.</sub>
+</p>
+
 ---
 
 ## Features
@@ -21,6 +30,10 @@
 - **Fits every notched Mac:** the notch size is measured from the screen, never hard-coded.
 - **Lots of settings:** open/close behavior, delays, haptics, panel size and style, accent color, glow intensity, spread and flow, visualizer style, bar count, sensitivity, smoothing and more. Every page has **Restore Defaults**.
 - **Lightweight:** a native Swift/SwiftUI menu bar app with no Dock icon.
+
+<p align="center">
+  <img src="docs/screenshots/settings.png" width="460" alt="betterNotch Settings window with General, Appearance, Neon Glow, Visualizer, Playback, Advanced and About tabs">
+</p>
 
 ## Requirements
 
@@ -115,6 +128,8 @@ Settings → Advanced → *Open log file* (`~/Library/Logs/betterNotch.log`), an
 | `NotchWindow.swift` | The borderless panel above the menu bar, notch measurement, hover and click handling. |
 | `NotchView.swift` | The notch UI, animations, neon glow and visualizer drawing. |
 | `AppSettings.swift`, `SettingsView.swift` | Persistent settings and the Settings window. |
+
+**Development tip:** launch with `open -a betterNotch --args --preview-expanded` to keep the notch open while you work on the UI or take screenshots.
 
 ## Uninstall
 
