@@ -57,7 +57,7 @@ final class MeetingDetector: ObservableObject {
     }
 
     var displayName: String {
-        guard let app else { return "On a call" }
+        guard let app else { return "Microphone in use" }
         return app.name
     }
 

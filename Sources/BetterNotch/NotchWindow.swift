@@ -79,6 +79,16 @@ final class NotchWindowController {
     private var cancellables = Set<AnyCancellable>()
     /// `--preview-expanded`: keep the notch open (for screenshots and UI work).
     private let pinnedOpen = CommandLine.arguments.contains("--preview-expanded")
+    /// `--preview-mode=music|audio|meeting`: pin what the notch shows (for screenshots and UI work).
+    private let previewMode: NotchMode? = {
+        guard let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--preview-mode=") }) else { return nil }
+        switch arg.dropFirst("--preview-mode=".count) {
+        case "music": return .music
+        case "audio": return .audio
+        case "meeting": return .meeting
+        default: return nil
+        }
+    }()
 
     init(state: NotchState, player: NowPlayingModel, settings: AppSettings, meeting: MeetingDetector, driver: SpectrumDriver) {
         self.state = state
@@ -105,7 +115,8 @@ final class NotchWindowController {
         panel.collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .stationary,
                                     .fullScreenAuxiliary, .ignoresCycle]
 
-        let root = NotchRootView(state: state, player: player, settings: settings, meeting: meeting, driver: driver)
+        let root = NotchRootView(state: state, player: player, settings: settings, meeting: meeting, driver: driver,
+                                 forceMode: previewMode)
         let host = FirstMouseHostingView(rootView: root)
         host.frame = NSRect(origin: .zero, size: Layout.panelSize)
         panel.contentView = host
