@@ -100,7 +100,10 @@ final class NotchWindowController {
         panel.hasShadow = false
         panel.isMovable = false
         panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        // canJoinAllApplications keeps the panel in other apps' full screen spaces, so it
+        // doesn't blink out while a window enters or leaves full screen.
+        panel.collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .stationary,
+                                    .fullScreenAuxiliary, .ignoresCycle]
 
         let root = NotchRootView(state: state, player: player, settings: settings, meeting: meeting, driver: driver)
         let host = FirstMouseHostingView(rootView: root)
@@ -114,6 +117,16 @@ final class NotchWindowController {
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil, queue: .main
         ) { [weak self] _ in self?.layout() }
+
+        // Re-assert the panel the instant the space changes (entering/leaving full screen)
+        let ws = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                self.panel.orderFrontRegardless()
+                self.updateFullScreen()
+            }
+        }
 
         settings.$display.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.layout() }
@@ -141,18 +154,21 @@ final class NotchWindowController {
         guard let screen = NotchGeometry.targetScreen(settings.display) else { return }
         self.screen = screen
         let (size, hardware) = NotchGeometry.notchSize(on: screen)
-        state.notchSize = size
-        state.hasHardwareNotch = hardware
+        // Only publish real changes: re-publishing identical values re-renders the notch
+        if state.notchSize != size { state.notchSize = size }
+        if state.hasHardwareNotch != hardware { state.hasHardwareNotch = hardware }
         let p = Layout.panelSize
-        panel.setFrame(NSRect(x: screen.frame.midX - p.width / 2, y: screen.frame.maxY - p.height,
-                              width: p.width, height: p.height), display: true)
+        let frame = NSRect(x: screen.frame.midX - p.width / 2, y: screen.frame.maxY - p.height,
+                           width: p.width, height: p.height)
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        panel.orderFrontRegardless()
     }
 
     private var collapsedHotRect: NSRect? {
         guard let s = screen?.frame else { return nil }
         let notch = state.fittedNotchSize(settings)
         let wings = player.hasTrack || state.audioActive || meeting.isActive
-        let side = settings.collapsedStyle == .electric ? Layout.electricWing : Layout.wingWidth(notchHeight: notch.height)
+        let side = settings.collapsedStyle.isSlim ? Layout.electricWing : Layout.wingWidth(notchHeight: notch.height)
         let w = notch.width + (wings ? 2 * side : 0)
         return NSRect(x: s.midX - w / 2, y: s.maxY - notch.height - 2, width: w, height: notch.height + 4)
     }
@@ -194,9 +210,11 @@ final class NotchWindowController {
     private func applyFullScreenVisibility() {
         let hide = hiddenForFullScreen
         if hide && state.isExpanded { collapse() }
+        let target: CGFloat = hide ? 0 : 1
+        guard panel.alphaValue != target else { return }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.25
-            panel.animator().alphaValue = hide ? 0 : 1
+            panel.animator().alphaValue = target
         }
     }
 

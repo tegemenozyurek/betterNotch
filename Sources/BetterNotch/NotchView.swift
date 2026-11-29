@@ -108,7 +108,7 @@ struct NotchRootView: View {
         let n = state.fittedNotchSize(settings)
         let wing = Layout.wingWidth(notchHeight: n.height)
         let expanded = state.isExpanded
-        let electric = settings.collapsedStyle == .electric
+        let electric = settings.collapsedStyle.isSlim
         let sideWidth = electric ? Layout.electricWing : wing
         let width = expanded ? settings.cardSize.width : n.width + (wingsVisible ? 2 * sideWidth : 0)
         let height = expanded ? n.height + Layout.panelBody : n.height
@@ -178,11 +178,19 @@ struct NotchRootView: View {
         // Overlay: the lightning reaches outside the notch but must not affect its layout
         .overlay(alignment: .top) {
             if electric && !expanded {
-                ElectricArcs(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
-                             bodyWidth: width, height: n.height, active: wingsVisible, useLevel: mode == .meeting)
-                    .frame(width: frameW + 2 * ElectricArcs.margin, height: n.height + 50, alignment: .top)
-                    .fixedSize()
-                    .transition(.opacity)
+                Group {
+                    if settings.collapsedStyle == .liquid {
+                        LiquidDrops(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
+                                    bodyWidth: width, height: n.height, active: wingsVisible, useLevel: mode == .meeting)
+                    } else {
+                        ElectricOutline(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
+                                        bodyWidth: width, height: n.height, radius: bottomR,
+                                        active: wingsVisible, useLevel: mode == .meeting)
+                    }
+                }
+                .frame(width: frameW + 2 * ElectricOutline.margin, height: n.height + 60, alignment: .top)
+                .fixedSize()
+                .transition(.opacity)
             }
         }
         .opacity(hidden ? 0 : 1)

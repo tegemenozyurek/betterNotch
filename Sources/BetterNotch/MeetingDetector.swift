@@ -25,8 +25,9 @@ final class MeetingDetector: ObservableObject {
 
     /// System speech services that use the mic but aren't calls.
     private static let ignored: [String] = [
-        "com.apple.corespeechd", "com.apple.SpeechRecognitionCore", "com.apple.assistantd",
-        "com.apple.siri", "com.apple.dictation", "com.apple.accessibility", "app.betternotch",
+        "com.apple.CoreSpeech", "com.apple.corespeechd", "com.apple.SpeechRecognitionCore", "com.apple.assistantd",
+        "com.apple.siri", "com.apple.dictation", "com.apple.accessibility", "com.apple.audio",
+        "com.apple.Translate", "app.betternotch",
     ]
 
     private static let knownApps: [(prefix: String, name: String, appID: String)] = [
@@ -64,7 +65,7 @@ final class MeetingDetector: ObservableObject {
 
     private func poll() {
         let users = Self.micUsers()
-        let micBusy = users.map { !$0.isEmpty } ?? Self.defaultInputRunning()
+        let micBusy = users.map { !$0.isEmpty } ?? false
         let now = Date()
 
         // Small hysteresis so a brief mic glitch doesn't toggle the mode.
@@ -144,10 +145,24 @@ final class MeetingDetector: ObservableObject {
             a.mSelector = kAudioProcessPropertyBundleID
             let id = AudioObjectGetPropertyData(pid, &a, 0, nil, &s, &bid) == noErr
                 ? (bid?.takeRetainedValue() as String?) ?? "" : ""
-            if ignored.contains(where: { id.hasPrefix($0) }) { continue }
-            result.append(id)
+            var unixPID: pid_t = 0
+            s = UInt32(MemoryLayout<pid_t>.size)
+            a.mSelector = kAudioProcessPropertyPID
+            AudioObjectGetPropertyData(pid, &a, 0, nil, &s, &unixPID)
+            if isCallCandidate(bundleID: id, pid: unixPID) { result.append(id) }
         }
         return result
+    }
+
+    /// Only real apps count as a call: known call apps (incl. browser helper processes) or
+    /// regular, Dock-visible apps. Background services (Siri, dictation, "Hey Siri" listening,
+    /// sound recognition…) keep the mic open all the time and must never look like a call.
+    private static func isCallCandidate(bundleID id: String, pid: pid_t) -> Bool {
+        let lower = id.lowercased()
+        if id.isEmpty || ignored.contains(where: { lower.hasPrefix($0.lowercased()) }) { return false }
+        if knownApps.contains(where: { lower.hasPrefix($0.prefix.lowercased()) }) { return true }
+        guard pid > 0, let app = NSRunningApplication(processIdentifier: pid) else { return false }
+        return app.activationPolicy == .regular
     }
 
     private static func defaultInputDevice() -> AudioObjectID? {

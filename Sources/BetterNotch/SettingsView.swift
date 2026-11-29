@@ -541,9 +541,10 @@ private struct AppearancePage: View {
                 StyleArt(style: style)
             }
         }
-        if settings.collapsedStyle == .electric {
+        if settings.collapsedStyle.isSlim {
             SettingsCard {
-                SliderRow(title: "Lightning intensity", value: $settings.electricIntensity, range: 0.2...1.5, format: pct)
+                SliderRow(title: settings.collapsedStyle == .liquid ? "Liquid intensity" : "Electric intensity",
+                          value: $settings.electricIntensity, range: 0.2...1.5, format: pct)
             }
         }
         VStack(alignment: .leading, spacing: 8) {
@@ -585,7 +586,8 @@ private struct StyleArt: View {
     var body: some View {
         ZStack(alignment: .top) {
             Color.clear
-            if style == .wings {
+            switch style {
+            case .wings:
                 HStack(spacing: 0) {
                     RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [.orange, .pink], startPoint: .top, endPoint: .bottom))
                         .frame(width: 14, height: 14).padding(.leading, 6)
@@ -595,31 +597,45 @@ private struct StyleArt: View {
                     }
                     .padding(.trailing, 7)
                 }
-                .frame(width: 130, height: 22)
+                .frame(width: 120, height: 22)
                 .background(UnevenRoundedRectangle(bottomLeadingRadius: 7, bottomTrailingRadius: 7).fill(.black))
                 .shadow(color: .pink.opacity(0.6), radius: 6, y: 2)
-            } else {
+            case .electric:
                 ZStack {
-                    UnevenRoundedRectangle(bottomLeadingRadius: 7, bottomTrailingRadius: 7).fill(.black)
-                        .frame(width: 84, height: 22)
-                    LightningGlyph().stroke(Color.cyan, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-                        .frame(width: 130, height: 34)
-                        .shadow(color: .cyan, radius: 4)
+                    UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8)
+                        .stroke(Color.cyan, lineWidth: 3).blur(radius: 4)
+                    UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8).fill(.black)
+                    PlasmaGlyph().stroke(Color(red: 0.6, green: 0.95, blue: 1), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+                        .shadow(color: .cyan, radius: 3)
+                    Circle().fill(.white).frame(width: 5, height: 5).shadow(color: .white, radius: 4)
+                        .offset(x: -26, y: 11)
                 }
+                .frame(width: 84, height: 22)
+            case .liquid:
+                ZStack(alignment: .top) {
+                    Capsule().fill(LinearGradient(colors: [.purple, .pink], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: 90, height: 20).blur(radius: 9).offset(y: 14).opacity(0.7)
+                    UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8).fill(.black).frame(width: 84, height: 22)
+                    ForEach(Array([(-24.0, 8.0, 5.0), (-4.0, 15.0, 6.0), (16.0, 5.0, 4.5), (30.0, 11.0, 4.0)].enumerated()), id: \.offset) { _, d in
+                        Circle().fill(.black).frame(width: d.2 * 2, height: d.2 * 2).offset(x: d.0, y: 22 + d.1 - d.2)
+                    }
+                }
+                .frame(width: 100, height: 46, alignment: .top)
             }
         }
-        .padding(.top, 0)
     }
 }
 
-private struct LightningGlyph: Shape {
+private struct PlasmaGlyph: Shape {
     func path(in r: CGRect) -> Path {
         var p = Path()
-        let l = r.midX - 43, rt = r.midX + 43
-        p.move(to: CGPoint(x: l, y: 8)); p.addLine(to: CGPoint(x: l - 8, y: 11)); p.addLine(to: CGPoint(x: l - 13, y: 9)); p.addLine(to: CGPoint(x: l - 22, y: 16))
-        p.move(to: CGPoint(x: l, y: 16)); p.addLine(to: CGPoint(x: l - 6, y: 22)); p.addLine(to: CGPoint(x: l - 12, y: 21)); p.addLine(to: CGPoint(x: l - 17, y: 30))
-        p.move(to: CGPoint(x: rt, y: 10)); p.addLine(to: CGPoint(x: rt + 7, y: 7)); p.addLine(to: CGPoint(x: rt + 13, y: 12)); p.addLine(to: CGPoint(x: rt + 22, y: 9))
-        p.move(to: CGPoint(x: rt, y: 17)); p.addLine(to: CGPoint(x: rt + 6, y: 24)); p.addLine(to: CGPoint(x: rt + 11, y: 22)); p.addLine(to: CGPoint(x: rt + 16, y: 31))
+        let pts: [CGPoint] = [
+            CGPoint(x: 0, y: 2), CGPoint(x: -1.5, y: 7), CGPoint(x: 1, y: 12), CGPoint(x: 2, y: 18), CGPoint(x: 9, y: 23.5),
+            CGPoint(x: 20, y: 21.5), CGPoint(x: 32, y: 23.5), CGPoint(x: 44, y: 21), CGPoint(x: 56, y: 24), CGPoint(x: 68, y: 21.5),
+            CGPoint(x: 76, y: 23), CGPoint(x: 83, y: 17), CGPoint(x: 85.5, y: 11), CGPoint(x: 83, y: 6), CGPoint(x: 84, y: 2),
+        ]
+        p.move(to: pts[0])
+        pts.dropFirst().forEach { p.addLine(to: $0) }
         return p
     }
 }
