@@ -622,13 +622,11 @@ private struct StyleArt: View {
                     }
                 }
                 .frame(width: 100, height: 46, alignment: .top)
-            case .spiral:
+            case .leak:
                 ZStack {
                     UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8).fill(.black)
-                    HelixGlyph(phase: 0).stroke(SpiralElectric.blue, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                        .shadow(color: SpiralElectric.blue, radius: 3)
-                    HelixGlyph(phase: .pi).stroke(Color.white, style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
-                        .shadow(color: SpiralElectric.ice, radius: 3)
+                    LeakGlyph().stroke(ElectricLeak.blue, style: StrokeStyle(lineWidth: 3, lineJoin: .miter)).blur(radius: 3)
+                    LeakGlyph().stroke(ElectricLeak.ice, style: StrokeStyle(lineWidth: 1, lineJoin: .miter))
                 }
                 .frame(width: 84, height: 22)
             case .smoke:
@@ -646,18 +644,19 @@ private struct StyleArt: View {
     }
 }
 
-/// A helix strand following the notch outline (for the Spiral style tile).
-private struct HelixGlyph: Shape {
-    let phase: Double
+/// A few jagged arcs on the notch edge (for the Electric Leak tile).
+private struct LeakGlyph: Shape {
     func path(in r: CGRect) -> Path {
-        let pts = ElectricOutline.outline(left: r.minX, right: r.maxX, height: r.height, radius: 8)
-        let normals = ElectricOutline.normals(pts)
         var p = Path()
-        for i in pts.indices {
-            let d = sin(Double(i) * 3 / 22 * 2 * .pi + phase) * 3.2
-            let q = CGPoint(x: pts[i].x + normals[i].dx * d, y: pts[i].y + normals[i].dy * d)
-            i == 0 ? p.move(to: q) : p.addLine(to: q)
-        }
+        let arcs: [[CGPoint]] = [
+            [CGPoint(x: -1, y: 6), CGPoint(x: -4, y: 9), CGPoint(x: 0, y: 12), CGPoint(x: -3, y: 16), CGPoint(x: 2, y: 22),
+             CGPoint(x: 7, y: 21), CGPoint(x: 10, y: 25), CGPoint(x: 16, y: 22.5)],
+            [CGPoint(x: 34, y: 22.5), CGPoint(x: 39, y: 26), CGPoint(x: 43, y: 21.5), CGPoint(x: 48, y: 25.5), CGPoint(x: 54, y: 22)],
+            [CGPoint(x: 46, y: 24), CGPoint(x: 47, y: 30), CGPoint(x: 44, y: 33)],
+            [CGPoint(x: 70, y: 23), CGPoint(x: 76, y: 26), CGPoint(x: 80, y: 21), CGPoint(x: 86, y: 20), CGPoint(x: 84, y: 14),
+             CGPoint(x: 88, y: 10), CGPoint(x: 85, y: 5)],
+        ]
+        for a in arcs { p.addLines(a.map { CGPoint(x: r.minX + $0.x, y: r.minY + $0.y) }) }
         return p
     }
 }

@@ -84,7 +84,7 @@ enum PreferredPlayer: String, CaseIterable, Identifiable {
 }
 
 enum CollapsedStyle: String, CaseIterable, Identifiable {
-    case wings, electric, spiral, liquid, smoke
+    case wings, electric, leak, liquid, smoke
     var id: Self { self }
     var label: String {
         switch self {
@@ -92,7 +92,7 @@ enum CollapsedStyle: String, CaseIterable, Identifiable {
         case .electric: return "Electric"
         case .liquid: return "Liquid"
         case .smoke: return "Smoke"
-        case .spiral: return "Spiral"
+        case .leak: return "Electric Leak"
         }
     }
     var detail: String {
@@ -101,7 +101,7 @@ enum CollapsedStyle: String, CaseIterable, Identifiable {
         case .electric: return "The notch's edge comes alive with plasma, racing currents and sparks."
         case .liquid: return "Black liquid drips from the notch with the bass and flows back in."
         case .smoke: return "Soft, colored smoke curls out from under the notch and swells with the music."
-        case .spiral: return "Blue and white electricity spirals around the notch, faster and wider with the bass."
+        case .leak: return "Jagged blue-white arcs leak around the notch like a faulty wire and discharge on the beat."
         }
     }
     /// Slim styles draw their effect around a narrow notch instead of showing content.
@@ -266,7 +266,8 @@ final class AppSettings: ObservableObject {
         customAccent = Color(hex: d.string(forKey: "customAccent") ?? "") ?? Default.customAccent
         showArtworkInNotch = v("showArtworkInNotch", Default.showArtworkInNotch)
         artworkPulse = v("artworkPulse", Default.artworkPulse)
-        collapsedStyle = e("collapsedStyle", Default.collapsedStyle)
+        // "spiral" was the first version of Electric Leak
+        collapsedStyle = d.string(forKey: "collapsedStyle") == "spiral" ? .leak : e("collapsedStyle", Default.collapsedStyle)
         electricIntensity = v("electricIntensity", Default.electricIntensity)
         scrollingTitles = v("scrollingTitles", Default.scrollingTitles)
 
