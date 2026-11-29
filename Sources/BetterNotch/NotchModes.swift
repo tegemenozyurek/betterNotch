@@ -55,64 +55,72 @@ struct ElectricOutline: View {
                 let main = palette.first ?? .cyan
                 let second = palette.count > 1 ? palette[1] : main
 
-                // Plasma strands
+                // The spectrum is spread along the outline: bass on the left side, mids along
+                // the bottom, treble up the right side. Each stretch of edge dances to its band.
+                let bands = driver.resampled(48)
+                let n = pts.count
+                let reach: [Double] = (0..<n).map { i in
+                    let u = Double(i) / Double(max(n - 1, 1)) * Double(bands.count - 1)
+                    let lo = Int(u), hi = min(lo + 1, bands.count - 1), f = u - Double(lo)
+                    let v = Double(bands[lo]) * (1 - f) + Double(bands[hi]) * f
+                    return v
+                }
+                let bass = Double(driver.bass)
+                let crackle = Int(t * (14 + 40 * energy))          // faster crackle when it's loud
+
+                // a wide flash on every kick
+                if bass > 0.35 {
+                    var edge = Path()
+                    edge.addLines(pts)
+                    ctx.drawLayer { l in
+                        l.addFilter(.blur(radius: 10 + 10 * bass))
+                        l.stroke(edge, with: .color(main.opacity(min(0.9, (bass - 0.35) * 1.6 * intensity))), lineWidth: 8)
+                    }
+                }
+
                 for strand in 0..<3 {
-                    let seed = UInt64(truncatingIfNeeded: Int(t * 24) * 31 + strand * 977)
-                    var rng = SeededRandom(seed: seed)
-                    let amp = (1.2 + 3.6 * energy) * (strand == 0 ? 1 : 0.7)
+                    var rng = SeededRandom(seed: UInt64(truncatingIfNeeded: crackle * 31 + strand * 977))
+                    let fs = Double(strand)
+                    let weight = strand == 0 ? 1.0 : 0.65
                     var path = Path()
                     for i in pts.indices {
                         let fi = Double(i)
-                        let fs = Double(strand)
-                        let a1: Double = fi * 0.33 + t * (7 + fs * 3) + fs * 2.1
-                        let a2: Double = fi * 0.91 - t * 11
-                        let wave: Double = sin(a1) * 0.55 + sin(a2) * 0.25
-                        let jitter: Double = rng.range(-0.35, 0.35)
-                        let d: Double = amp * (0.45 + wave + jitter)
+                        let a1: Double = fi * 0.31 + t * (6 + fs * 3 + 10 * energy) + fs * 2.1
+                        let a2: Double = fi * 0.87 - t * (9 + 12 * energy)
+                        let wave: Double = sin(a1) * 0.5 + sin(a2) * 0.25
+                        let jitter: Double = rng.range(-0.45, 0.45)
+                        let amp: Double = (0.7 + 10 * pow(reach[i], 0.85) * intensity + 2.5 * bass) * weight
+                        let d: Double = amp * (0.35 + wave + jitter)
                         let p = CGPoint(x: pts[i].x + normals[i].dx * d, y: pts[i].y + normals[i].dy * d)
                         if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
                     }
                     let color = strand == 1 ? second : main
                     ctx.drawLayer { l in
-                        l.addFilter(.blur(radius: 4 + 3 * energy))
-                        l.stroke(path, with: .color(color.opacity(0.75)), lineWidth: 3.5)
+                        l.addFilter(.blur(radius: 3 + 5 * energy))
+                        l.stroke(path, with: .color(color.opacity(0.45 + 0.4 * min(1, energy))), lineWidth: 3 + 2 * energy)
                     }
-                    ctx.stroke(path, with: .color(color.opacity(0.9)),
-                               style: StrokeStyle(lineWidth: strand == 0 ? 1.4 : 0.9, lineCap: .round, lineJoin: .round))
+                    ctx.stroke(path, with: .color(color.opacity(0.95)),
+                               style: StrokeStyle(lineWidth: strand == 0 ? 1.3 + 0.8 * energy : 0.9,
+                                                  lineCap: .round, lineJoin: .round))
                 }
 
-                // Two currents racing along the edge (ping-pong), faster with the music
-                let speed = 0.9 + 2.6 * energy
-                for k in 0..<2 {
-                    let phase = sin(t * speed + Double(k) * .pi) * 0.5 + 0.5
-                    let head = Int(phase * Double(pts.count - 1))
-                    let dir = cos(t * speed + Double(k) * .pi) >= 0 ? -1 : 1
-                    for trail in stride(from: 16, through: 0, by: -1) {
-                        let idx = min(max(head + dir * trail, 0), pts.count - 1)
-                        let f = 1 - Double(trail) / 17
-                        let r = 0.6 + 2.6 * f
-                        let rect = CGRect(x: pts[idx].x - r, y: pts[idx].y - r, width: 2 * r, height: 2 * r)
-                        ctx.fill(Path(ellipseIn: rect), with: .color((k == 0 ? main : second).opacity(0.25 + 0.6 * f)))
-                    }
-                    let hp = pts[head]
-                    ctx.drawLayer { l in
-                        l.addFilter(.blur(radius: 6))
-                        l.fill(Path(ellipseIn: CGRect(x: hp.x - 6, y: hp.y - 6, width: 12, height: 12)), with: .color(.white))
-                    }
-                    ctx.fill(Path(ellipseIn: CGRect(x: hp.x - 2.2, y: hp.y - 2.2, width: 4.4, height: 4.4)), with: .color(.white))
-                    sparks.emitIfBeat(at: hp, normal: normals[head], energy: energy, time: t, color: k == 0 ? main : second)
+                // Sparks fly off the loudest stretch of edge on the beat
+                if let peak = reach.indices.max(by: { reach[$0] < reach[$1] }) {
+                    sparks.emitIfBeat(at: pts[peak], normal: normals[peak], energy: energy, time: t,
+                                      color: peak < n / 2 ? main : second)
                 }
-
-                // Sparks
                 sparks.update(time: t)
                 for s in sparks.particles {
                     let a = max(0, s.life)
-                    let tail = CGPoint(x: s.p.x - s.v.dx * 0.025, y: s.p.y - s.v.dy * 0.025)
+                    let tail = CGPoint(x: s.p.x - s.v.dx * 0.03, y: s.p.y - s.v.dy * 0.03)
                     var line = Path()
                     line.move(to: tail)
                     line.addLine(to: s.p)
-                    ctx.stroke(line, with: .color(s.color.opacity(a)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                    ctx.stroke(line, with: .color(.white.opacity(a * 0.8)), style: StrokeStyle(lineWidth: 0.6, lineCap: .round))
+                    ctx.drawLayer { l in
+                        l.addFilter(.blur(radius: 2))
+                        l.stroke(line, with: .color(s.color.opacity(a)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    }
+                    ctx.stroke(line, with: .color(s.color.opacity(a)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
                 }
             }
         }
@@ -162,7 +170,7 @@ final class SparkSystem: ObservableObject {
 
     func emitIfBeat(at p: CGPoint, normal n: CGVector, energy: Double, time t: Double, color: Color) {
         defer { lastEnergy = energy }
-        guard energy > 0.7, energy - lastEnergy > 0.04 || t - lastEmit > 0.45, t - lastEmit > 0.12 else { return }
+        guard energy > 0.6, energy - lastEnergy > 0.03 || t - lastEmit > 0.5, t - lastEmit > 0.1 else { return }
         lastEmit = t
         var rng = SeededRandom(seed: UInt64(truncatingIfNeeded: Int(t * 1000)))
         for _ in 0..<Int(3 + 5 * min(1, energy)) {
@@ -186,6 +194,131 @@ final class SparkSystem: ObservableObject {
             particles[i].life -= dt * 2.4
         }
         particles.removeAll { $0.life <= 0 }
+    }
+}
+
+// MARK: - Smoke style
+
+/// Soft, tinted smoke curls out from under the notch and swells with the music.
+struct SmokeView: View {
+    @ObservedObject var driver: SpectrumDriver
+    let palette: [Color]
+    let intensity: Double
+    let bodyWidth: CGFloat
+    let height: CGFloat
+    let active: Bool
+    let useLevel: Bool
+    @StateObject private var smoke = SmokeSystem()
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !active && smoke.isEmpty)) { tl in
+            Canvas { ctx, size in
+                let t = tl.date.timeIntervalSinceReferenceDate
+                let raw = useLevel ? min(1, Double(driver.level) * 1.6) : Double(driver.bass)
+                let energy = active ? min(1.5, (0.2 + 0.8 * raw) * intensity) : 0
+                let left = (size.width - bodyWidth) / 2
+                smoke.step(time: t, energy: energy, left: left, right: left + bodyWidth, bottom: height,
+                           colors: palette.isEmpty ? [.white] : palette)
+
+                // billowing body: big, very soft, low-alpha puffs that overlap into smoke
+                ctx.drawLayer { l in
+                    l.addFilter(.blur(radius: 13))
+                    for p in smoke.puffs {
+                        let r = p.radius
+                        l.fill(Path(ellipseIn: CGRect(x: p.pos.x - r, y: p.pos.y - r * 0.75, width: 2 * r, height: 1.5 * r)),
+                               with: .color(p.color.opacity(p.alpha * 0.3)))
+                    }
+                }
+                // thin wisps stretched along the drift direction
+                ctx.drawLayer { l in
+                    l.addFilter(.blur(radius: 4))
+                    for p in smoke.puffs where p.age > 0.2 {
+                        let len = max(1, (p.vel.dx * p.vel.dx + p.vel.dy * p.vel.dy).squareRoot())
+                        let ux = p.vel.dx / len, uy = p.vel.dy / len
+                        var w = Path()
+                        w.move(to: CGPoint(x: p.pos.x - ux * p.radius * 0.9, y: p.pos.y - uy * p.radius * 0.9))
+                        w.addQuadCurve(to: CGPoint(x: p.pos.x + ux * p.radius * 0.9, y: p.pos.y + uy * p.radius * 0.9),
+                                       control: CGPoint(x: p.pos.x - uy * p.radius * 0.5, y: p.pos.y + ux * p.radius * 0.5))
+                        l.stroke(w, with: .color(p.color.opacity(p.alpha * 0.22)), lineWidth: 2.2)
+                    }
+                }
+                // the notch sits on top, so the smoke seems to pour out from underneath it
+                let body = Path(roundedRect: CGRect(x: left, y: -20, width: bodyWidth, height: height + 20), cornerRadius: 12)
+                ctx.fill(body, with: .color(.black))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+final class SmokeSystem: ObservableObject {
+    struct Puff {
+        var pos: CGPoint
+        var vel: CGVector
+        var radius: Double
+        var growth: Double
+        var age: Double
+        let life: Double
+        let color: Color
+        let seed: Double
+        var alpha: Double {
+            let x = age / life
+            return x < 0.15 ? x / 0.15 : max(0, 1 - (x - 0.15) / 0.85)
+        }
+    }
+
+    private(set) var puffs: [Puff] = []
+    private var lastTime: Double = 0
+    private var carry: Double = 0
+    private var counter = 0
+    var isEmpty: Bool { puffs.isEmpty }
+
+    func step(time t: Double, energy: Double, left: CGFloat, right: CGFloat, bottom: CGFloat, colors: [Color]) {
+        let dt = lastTime == 0 ? 0 : min(0.05, max(0, t - lastTime))
+        lastTime = t
+
+        // Emit: a gentle trickle at rest, a burst of smoke on loud beats
+        carry += dt * (16 + 90 * energy * energy)
+        while carry >= 1, energy > 0 {
+            carry -= 1
+            counter += 1
+            var rng = SeededRandom(seed: UInt64(truncatingIfNeeded: counter &* 2654435761))
+            let fromSide = rng.next() < 0.35
+            let x: Double, y: Double, vx: Double, vy: Double
+            if fromSide {
+                let side: Double = rng.next() < 0.5 ? -1 : 1
+                x = side < 0 ? Double(left) + 2 : Double(right) - 2
+                y = rng.range(Double(bottom) * 0.35, Double(bottom) - 4)
+                vx = side * rng.range(14, 34) * (0.6 + energy)
+                vy = rng.range(-2, 10)
+            } else {
+                x = rng.range(Double(left) + 14, Double(right) - 14)
+                y = Double(bottom) - 3
+                vx = rng.range(-12, 12)
+                vy = rng.range(8, 22) * (0.6 + energy)
+            }
+            // smoke is tinted, not neon: mix the accent with white
+            let color = colors[counter % colors.count].blended(withWhite: 0.35)
+            puffs.append(Puff(pos: CGPoint(x: x, y: y), vel: CGVector(dx: vx, dy: vy),
+                              radius: rng.range(6, 10), growth: rng.range(14, 24),
+                              age: 0, life: rng.range(1.4, 2.6), color: color, seed: rng.range(0, 100)))
+        }
+
+        // Move: drift + curling turbulence, slow down, grow and fade
+        for i in puffs.indices {
+            var p = puffs[i]
+            let curlX = sin(p.pos.y * 0.06 + t * 1.3 + p.seed) * 16
+            let curlY = cos(p.pos.x * 0.05 + t * 1.1 + p.seed) * 9
+            p.vel.dx = p.vel.dx * (1 - 1.2 * dt) + curlX * dt
+            p.vel.dy = p.vel.dy * (1 - 1.1 * dt) + curlY * dt - 4 * dt      // smoke rises a little
+            p.pos.x += p.vel.dx * dt
+            p.pos.y += p.vel.dy * dt
+            p.radius += p.growth * dt
+            p.age += dt
+            puffs[i] = p
+        }
+        puffs.removeAll { $0.age >= $0.life }
+        if puffs.count > 320 { puffs.removeFirst(puffs.count - 320) }
     }
 }
 
@@ -605,5 +738,14 @@ struct GestureFlashView: View {
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: flash)
+    }
+}
+
+extension Color {
+    /// Mixes the color with white (works on macOS 14, unlike Color.mix).
+    func blended(withWhite fraction: CGFloat) -> Color {
+        guard let c = NSColor(self).usingColorSpace(.sRGB),
+              let m = c.blended(withFraction: fraction, of: .white) else { return self }
+        return Color(nsColor: m)
     }
 }

@@ -84,13 +84,14 @@ enum PreferredPlayer: String, CaseIterable, Identifiable {
 }
 
 enum CollapsedStyle: String, CaseIterable, Identifiable {
-    case wings, electric, liquid
+    case wings, electric, liquid, smoke
     var id: Self { self }
     var label: String {
         switch self {
         case .wings: return "Wings"
         case .electric: return "Electric"
         case .liquid: return "Liquid"
+        case .smoke: return "Smoke"
         }
     }
     var detail: String {
@@ -98,6 +99,7 @@ enum CollapsedStyle: String, CaseIterable, Identifiable {
         case .wings: return "Album art and a mini visualizer on both sides."
         case .electric: return "The notch's edge comes alive with plasma, racing currents and sparks."
         case .liquid: return "Black liquid drips from the notch with the bass and flows back in."
+        case .smoke: return "Soft, colored smoke curls out from under the notch and swells with the music."
         }
     }
     /// Slim styles draw their effect around a narrow notch instead of showing content.

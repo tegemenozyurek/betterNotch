@@ -179,7 +179,10 @@ struct NotchRootView: View {
         .overlay(alignment: .top) {
             if electric && !expanded {
                 Group {
-                    if settings.collapsedStyle == .liquid {
+                    if settings.collapsedStyle == .smoke {
+                        SmokeView(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
+                                  bodyWidth: width, height: n.height, active: wingsVisible, useLevel: mode == .meeting)
+                    } else if settings.collapsedStyle == .liquid {
                         LiquidDrops(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
                                     bodyWidth: width, height: n.height, active: wingsVisible, useLevel: mode == .meeting)
                     } else {
@@ -188,7 +191,7 @@ struct NotchRootView: View {
                                         active: wingsVisible, useLevel: mode == .meeting)
                     }
                 }
-                .frame(width: frameW + 2 * ElectricOutline.margin, height: n.height + 60, alignment: .top)
+                .frame(width: frameW + 2 * ElectricOutline.margin + 40, height: n.height + 90, alignment: .top)
                 .fixedSize()
                 .transition(.opacity)
             }

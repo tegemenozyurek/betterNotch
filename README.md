@@ -28,7 +28,7 @@
 - **Neon glow:** a light that hugs the notch's edge, takes its colors from the album artwork and pulses with the bass.
 - **Liquid Glass:** glass controls on macOS 26, and an optional Liquid Glass panel.
 - **Fits every notched Mac:** the notch size is measured from the screen, never hard-coded.
-- **Three notch styles:** *Wings* (album art + mini visualizer), *Electric* (the notch's edge comes alive with plasma, racing currents and sparks on the beat) and *Liquid* (black liquid drips from the notch with the bass and flows back in).
+- **Four notch styles:** *Wings* (album art + mini visualizer), *Electric* (the notch's edge crackles with plasma; bass, mids and treble each drive their own stretch of the edge, with sparks on the beat), *Liquid* (black liquid drips from the notch with the bass and flows back in) and *Smoke* (soft, colored smoke pours out from under the notch and swells with the music).
 - **Meeting mode:** in a Google Meet, Zoom, Discord, Teams or FaceTime call, the notch switches to a call view with your call app, a call timer, a live voice visualizer and a system-wide mic mute button. Music pauses when the call starts and resumes after.
 - **Tap gestures:** double tap the case to the right of the trackpad for the next song, to the left for the previous one. Uses the MacBook's built-in motion sensor, with a live test and calibration in Settings.
 - **Scrolling titles:** long song names glide across and back instead of being cut off.
@@ -39,7 +39,8 @@
 <p align="center">
   <img src="docs/screenshots/notch-electric.png" width="420" alt="The Electric notch style: plasma and currents running along the notch's edge">
   <img src="docs/screenshots/notch-liquid.png" width="420" alt="The Liquid notch style: black liquid dripping from the notch">
-  <br><sub>The Electric and Liquid styles.</sub>
+  <img src="docs/screenshots/notch-smoke.png" width="420" alt="The Smoke notch style: colored smoke pouring out from under the notch">
+  <br><sub>The Electric, Liquid and Smoke styles.</sub>
 </p>
 
 <p align="center">

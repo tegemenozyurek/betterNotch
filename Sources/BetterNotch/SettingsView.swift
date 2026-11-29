@@ -543,7 +543,7 @@ private struct AppearancePage: View {
         }
         if settings.collapsedStyle.isSlim {
             SettingsCard {
-                SliderRow(title: settings.collapsedStyle == .liquid ? "Liquid intensity" : "Electric intensity",
+                SliderRow(title: "\(settings.collapsedStyle.label) intensity",
                           value: $settings.electricIntensity, range: 0.2...1.5, format: pct)
             }
         }
@@ -621,6 +621,16 @@ private struct StyleArt: View {
                     }
                 }
                 .frame(width: 100, height: 46, alignment: .top)
+            case .smoke:
+                ZStack(alignment: .top) {
+                    ForEach(Array([(-30.0, 22.0, 16.0, Color.purple), (-8.0, 30.0, 20.0, Color.pink),
+                                   (18.0, 26.0, 18.0, Color.cyan), (36.0, 18.0, 13.0, Color.purple)].enumerated()), id: \.offset) { _, p in
+                        Ellipse().fill(p.3.opacity(0.55)).frame(width: p.2 * 2, height: p.2 * 1.4)
+                            .offset(x: p.0, y: p.1).blur(radius: 7)
+                    }
+                    UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8).fill(.black).frame(width: 84, height: 22)
+                }
+                .frame(width: 110, height: 60, alignment: .top)
             }
         }
     }
