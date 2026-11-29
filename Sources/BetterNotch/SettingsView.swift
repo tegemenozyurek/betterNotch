@@ -446,7 +446,8 @@ struct ChoiceTiles<T: Hashable & Identifiable, Art: View>: View {
     @ViewBuilder let art: (T) -> Art
 
     var body: some View {
-        HStack(spacing: 12) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
+                                 count: min(options.count, 3)), spacing: 12) {
             ForEach(options) { option in
                 let selected = option == selection
                 Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selection = option } } label: {
@@ -621,6 +622,15 @@ private struct StyleArt: View {
                     }
                 }
                 .frame(width: 100, height: 46, alignment: .top)
+            case .spiral:
+                ZStack {
+                    UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8).fill(.black)
+                    HelixGlyph(phase: 0).stroke(SpiralElectric.blue, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                        .shadow(color: SpiralElectric.blue, radius: 3)
+                    HelixGlyph(phase: .pi).stroke(Color.white, style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
+                        .shadow(color: SpiralElectric.ice, radius: 3)
+                }
+                .frame(width: 84, height: 22)
             case .smoke:
                 ZStack(alignment: .top) {
                     ForEach(Array([(-30.0, 22.0, 16.0, Color.purple), (-8.0, 30.0, 20.0, Color.pink),
@@ -633,6 +643,22 @@ private struct StyleArt: View {
                 .frame(width: 110, height: 60, alignment: .top)
             }
         }
+    }
+}
+
+/// A helix strand following the notch outline (for the Spiral style tile).
+private struct HelixGlyph: Shape {
+    let phase: Double
+    func path(in r: CGRect) -> Path {
+        let pts = ElectricOutline.outline(left: r.minX, right: r.maxX, height: r.height, radius: 8)
+        let normals = ElectricOutline.normals(pts)
+        var p = Path()
+        for i in pts.indices {
+            let d = sin(Double(i) * 3 / 22 * 2 * .pi + phase) * 3.2
+            let q = CGPoint(x: pts[i].x + normals[i].dx * d, y: pts[i].y + normals[i].dy * d)
+            i == 0 ? p.move(to: q) : p.addLine(to: q)
+        }
+        return p
     }
 }
 

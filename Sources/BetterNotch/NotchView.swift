@@ -193,7 +193,11 @@ struct NotchRootView: View {
         .overlay(alignment: .top) {
             if electric && !expanded && !morphing {
                 Group {
-                    if settings.collapsedStyle == .smoke {
+                    if settings.collapsedStyle == .spiral {
+                        SpiralElectric(driver: driver, intensity: settings.electricIntensity,
+                                       bodyWidth: width, height: n.height, radius: bottomR,
+                                       active: wingsVisible, useLevel: mode == .meeting)
+                    } else if settings.collapsedStyle == .smoke {
                         SmokeView(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
                                   bodyWidth: width, height: n.height, active: wingsVisible, useLevel: mode == .meeting)
                     } else if settings.collapsedStyle == .liquid {

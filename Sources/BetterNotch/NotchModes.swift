@@ -197,6 +197,132 @@ final class SparkSystem: ObservableObject {
     }
 }
 
+// MARK: - Spiral style
+
+/// Two electric strands twist around the notch's outline like a helix, in electric blue
+/// and white. The spiral travels along the edge; the bass widens it and speeds it up.
+struct SpiralElectric: View {
+    @ObservedObject var driver: SpectrumDriver
+    let intensity: Double
+    let bodyWidth: CGFloat
+    let height: CGFloat
+    let radius: CGFloat
+    let active: Bool
+    let useLevel: Bool
+    @StateObject private var sparks = SparkSystem()
+    @StateObject private var clock = PhaseClock()
+
+    static let blue = Color(red: 0.22, green: 0.55, blue: 1.0)
+    static let ice = Color(red: 0.55, green: 0.85, blue: 1.0)
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !active)) { tl in
+            Canvas { ctx, size in
+                guard active else { return }
+                let t = tl.date.timeIntervalSinceReferenceDate
+                let raw = useLevel ? min(1, Double(driver.level) * 1.6) : Double(driver.bass)
+                let energy = min(1.5, (0.2 + 0.8 * raw) * intensity)
+                let left = (size.width - bodyWidth) / 2
+                let pts = ElectricOutline.outline(left: left, right: left + bodyWidth, height: height, radius: radius)
+                guard pts.count > 4 else { return }
+                let normals = ElectricOutline.normals(pts)
+
+                // Advance the spiral: speed follows the music (integrated, so it never jumps)
+                let phase = clock.advance(to: t, speed: 2.2 + 9 * energy)
+
+                let amp = 2.2 + 6.5 * energy
+                let wavelength = 34.0                       // points per full twist
+                let crackle = Int(t * (16 + 30 * energy))
+
+                // kick flash: a soft blue bloom around the whole frame
+                if raw > 0.4 {
+                    var edge = Path()
+                    edge.addLines(pts)
+                    ctx.drawLayer { l in
+                        l.addFilter(.blur(radius: 9 + 10 * raw))
+                        l.stroke(edge, with: .color(Self.blue.opacity(min(0.85, (raw - 0.4) * 1.8 * intensity))), lineWidth: 7)
+                    }
+                }
+
+                // Each strand is drawn in short segments so the part "in front" of the notch
+                // can be bright and thick while the part "behind" it is dim and thin.
+                var crossings: [Int] = []
+                for strand in 0..<2 {
+                    var rng = SeededRandom(seed: UInt64(truncatingIfNeeded: crackle * 31 + strand * 977))
+                    let offset = Double(strand) * .pi
+                    var front: [Path] = [Path(), Path(), Path()]     // depth buckets: back, middle, front
+                    var prev: CGPoint?
+                    var prevBucket = 0
+                    for i in pts.indices {
+                        let sArc = Double(i) * 3                   // outline points are ~3 pt apart
+                        let angle = sArc / wavelength * 2 * .pi - phase + offset
+                        let jitter = rng.range(-0.6, 0.6) * (0.4 + energy)
+                        let d = sin(angle) * amp + jitter
+                        let depth = cos(angle)                     // > 0: in front of the notch
+                        let bucket = depth > 0.35 ? 2 : (depth > -0.35 ? 1 : 0)
+                        let p = CGPoint(x: pts[i].x + normals[i].dx * d, y: pts[i].y + normals[i].dy * d)
+                        if let q = prev {
+                            var seg = Path()
+                            seg.move(to: q)
+                            seg.addLine(to: p)
+                            front[max(bucket, prevBucket)].addPath(seg)
+                        }
+                        if strand == 0, i > 0, abs(sin(angle)) < 0.12 { crossings.append(i) }
+                        prev = p
+                        prevBucket = bucket
+                    }
+                    let color = strand == 0 ? Self.blue : Self.ice
+                    // glow
+                    ctx.drawLayer { l in
+                        l.addFilter(.blur(radius: 3.5 + 4 * energy))
+                        l.stroke(front[2], with: .color(color.opacity(0.95)), lineWidth: 4 + 2 * energy)
+                        l.stroke(front[1], with: .color(color.opacity(0.55)), lineWidth: 3)
+                        l.stroke(front[0], with: .color(color.opacity(0.22)), lineWidth: 2)
+                    }
+                    // body + white-hot core
+                    let round = StrokeStyle(lineWidth: 1.8 + 0.8 * energy, lineCap: .round, lineJoin: .round)
+                    ctx.stroke(front[2], with: .color(color), style: round)
+                    ctx.stroke(front[2], with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 0.8, lineCap: .round))
+                    ctx.stroke(front[1], with: .color(color.opacity(0.75)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+                    ctx.stroke(front[0], with: .color(color.opacity(0.3)), style: StrokeStyle(lineWidth: 0.8, lineCap: .round))
+                }
+
+                // White sparks jump from where the strands cross, on the beat
+                if let c = crossings.randomElement() {
+                    sparks.emitIfBeat(at: pts[c], normal: normals[c], energy: energy, time: t, color: .white)
+                }
+                sparks.update(time: t)
+                for sp in sparks.particles {
+                    let a = max(0, sp.life)
+                    let tail = CGPoint(x: sp.p.x - sp.v.dx * 0.03, y: sp.p.y - sp.v.dy * 0.03)
+                    var line = Path()
+                    line.move(to: tail)
+                    line.addLine(to: sp.p)
+                    ctx.drawLayer { l in
+                        l.addFilter(.blur(radius: 2))
+                        l.stroke(line, with: .color(Self.blue.opacity(a)), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                    }
+                    ctx.stroke(line, with: .color(.white.opacity(a)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Integrates a speed over time into a phase, without triggering SwiftUI updates.
+final class PhaseClock: ObservableObject {
+    private(set) var phase: Double = 0
+    private var last: Double = 0
+
+    func advance(to t: Double, speed: Double) -> Double {
+        let dt = last == 0 ? 0 : min(0.05, max(0, t - last))
+        last = t
+        phase += dt * speed
+        return phase
+    }
+}
+
 // MARK: - Smoke style
 
 /// Soft, tinted smoke curls out from under the notch and swells with the music.
