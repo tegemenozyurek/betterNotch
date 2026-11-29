@@ -223,7 +223,7 @@ struct SmokeView: View {
                 // the whole plume breathes with the music
                 let breath = 0.45 + 0.55 * min(1, energy)
                 ctx.drawLayer { l in
-                    l.addFilter(.blur(radius: 7))
+                    l.addFilter(.blur(radius: 9))
                     for p in smoke.puffs {
                         let r = p.radius
                         l.fill(Path(ellipseIn: CGRect(x: p.pos.x - r, y: p.pos.y - r * 0.75, width: 2 * r, height: 1.5 * r)),
@@ -287,7 +287,7 @@ final class SmokeSystem: ObservableObject {
         let onset = energy - previousEnergy
         if energy > 0.4, onset > 0.035, t - lastBurst > 0.12 {
             lastBurst = t
-            toEmit += Int(5 + 9 * min(1, energy))
+            toEmit += Int(8 + 12 * min(1, energy))
         }
         previousEnergy = previousEnergy * 0.6 + energy * 0.4
         let kick = t - lastBurst < 0.08 ? 1.6 : 1.0            // burst puffs shoot out faster
@@ -300,19 +300,19 @@ final class SmokeSystem: ObservableObject {
                 let side: Double = rng.next() < 0.5 ? -1 : 1
                 x = side < 0 ? Double(left) + 2 : Double(right) - 2
                 y = rng.range(Double(bottom) * 0.35, Double(bottom) - 4)
-                vx = side * rng.range(12, 28) * (0.5 + energy) * kick
+                vx = side * rng.range(16, 34) * (0.5 + energy) * kick
                 vy = rng.range(-2, 8)
             } else {
                 x = rng.range(Double(left) + 14, Double(right) - 14)
                 y = Double(bottom) - 3
                 vx = rng.range(-10, 10)
-                vy = rng.range(6, 18) * (0.5 + energy) * kick
+                vy = rng.range(9, 24) * (0.5 + energy) * kick
             }
             // smoke is tinted, not neon: mix the accent with white
             let color = colors[counter % colors.count].blended(withWhite: 0.35)
             puffs.append(Puff(pos: CGPoint(x: x, y: y), vel: CGVector(dx: vx, dy: vy),
-                              radius: rng.range(2.5, 4.5), growth: rng.range(5, 10),
-                              age: 0, life: rng.range(0.8, 1.5), color: color, seed: rng.range(0, 100)))
+                              radius: rng.range(3.5, 6), growth: rng.range(9, 15) * (0.8 + 0.4 * energy),
+                              age: 0, life: rng.range(1.1, 1.9), color: color, seed: rng.range(0, 100)))
         }
 
         // Move: drift + curling turbulence, slow down, grow and fade

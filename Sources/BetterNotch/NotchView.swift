@@ -95,6 +95,10 @@ struct NotchRootView: View {
     /// aside during the morph and come back once the shape has settled.
     @State private var morphing = false
     @State private var morphToken = 0
+    /// The open/close morph runs in two stages with their own animations:
+    /// opening widens first then drops down; closing lifts first then narrows.
+    @State private var wide = false
+    @State private var tall = false
 
     private var mode: NotchMode {
         if let forceMode { return forceMode }
@@ -114,9 +118,10 @@ struct NotchRootView: View {
         let expanded = state.isExpanded
         let electric = settings.collapsedStyle.isSlim
         let sideWidth = electric ? Layout.electricWing : wing
-        let width = expanded ? settings.cardSize.width : n.width + (wingsVisible ? 2 * sideWidth : 0)
-        let height = expanded ? n.height + Layout.panelBody : n.height
-        let bottomR = expanded ? settings.cornerRadius : (wingsVisible ? 12 : 10)
+        let collapsedWidth = n.width + (wingsVisible ? 2 * sideWidth : 0)
+        let width = wide ? max(settings.cardSize.width, collapsedWidth) : collapsedWidth
+        let height = tall ? n.height + Layout.panelBody : n.height
+        let bottomR = tall ? settings.cornerRadius : (wingsVisible ? 12 : 10)
         let shape = NotchShape(topRadius: Layout.topRadius, bottomRadius: bottomR)
         let outline = NotchOutline(topRadius: Layout.topRadius, bottomRadius: bottomR)
         let accent = mode == .meeting ? Accent.meeting : Accent.resolve(settings, player)
@@ -134,7 +139,9 @@ struct NotchRootView: View {
             if state.hasHardwareNotch {
                 NotchShape(topRadius: Layout.topRadius, bottomRadius: 10)
                     .fill(Color.black)
-                    .frame(width: n.width + 2 * Layout.topRadius, height: n.height)
+                    // tucked 2 pt inside the notch's own bottom edge so it never shows a seam,
+                    // still taller than the physical cutout (the fitted size includes a bleed)
+                    .frame(width: n.width + 2 * Layout.topRadius - 4, height: n.height - 2)
                     .frame(width: frameW, height: height, alignment: .top)
                     .transaction { $0.animation = nil }
             }
@@ -204,21 +211,39 @@ struct NotchRootView: View {
         .opacity(hidden ? 0 : 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
-        // Growing may overshoot (feels alive); shrinking never undershoots the notch.
-        .animation(NotchMotion.animation(expanded: expanded), value: NotchMotion.Phase(expanded: expanded, wings: wingsVisible))
+        // Wings appearing/disappearing (the open/close morph is driven explicitly below)
+        .animation(.spring(response: 0.5, dampingFraction: 1.0), value: wingsVisible)
         .animation(.spring(response: 0.45, dampingFraction: 1.0), value: settings.collapsedStyle)
         .animation(.easeInOut(duration: 0.35), value: mode)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: settings.cardSize)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: settings.cornerRadius)
         .environment(\.colorScheme, .dark)
-        .onChange(of: expanded) { _, isOpen in
-            morphToken += 1
-            let token = morphToken
-            withAnimation(.easeIn(duration: 0.1)) { morphing = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + NotchMotion.settleTime(expanded: isOpen)) {
-                guard token == morphToken else { return }
-                withAnimation(.easeOut(duration: 0.35)) { morphing = false }
-            }
+        .onAppear { wide = expanded; tall = expanded }
+        .onChange(of: expanded) { _, isOpen in morph(open: isOpen) }
+    }
+}
+
+extension NotchRootView {
+    fileprivate func morph(open: Bool) {
+        morphToken += 1
+        let token = morphToken
+        // Effects step aside instantly, without animating anything else
+        var quiet = Transaction(); quiet.disablesAnimations = true
+        withTransaction(quiet) { morphing = true }
+
+        let finish = {
+            guard token == morphToken else { return }
+            // No animation transaction here: animating this re-renders the panel's content
+            // mid-flight (it blinked). The glow and effects fade themselves in.
+            var quiet = Transaction(); quiet.disablesAnimations = true
+            withTransaction(quiet) { morphing = false }
+        }
+        if open {
+            withAnimation(NotchMotion.widen) { wide = true }
+            withAnimation(NotchMotion.drop, completionCriteria: .logicallyComplete) { tall = true } completion: { finish() }
+        } else {
+            withAnimation(NotchMotion.lift) { tall = false }
+            withAnimation(NotchMotion.narrow, completionCriteria: .logicallyComplete) { wide = false } completion: { finish() }
         }
     }
 }
@@ -625,9 +650,8 @@ extension View {
     func stagger(_ appeared: Bool, index: Int) -> some View {
         self
             .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 10)
-            .blur(radius: appeared ? 0 : 5)
-            .animation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.1 + 0.06 * Double(index)),
+            .offset(y: appeared ? 0 : 6)
+            .animation(.spring(duration: 0.45, bounce: 0).delay(0.34 + 0.05 * Double(index)),
                        value: appeared)
     }
 }
@@ -648,9 +672,8 @@ extension AnyTransition {
     static var contentSwap: AnyTransition {
         .asymmetric(
             insertion: .modifier(active: ContentInModifier(active: true), identity: ContentInModifier(active: false))
-                .animation(.spring(response: 0.45, dampingFraction: 0.88).delay(0.18)),
-            removal: .modifier(active: BlurFadeModifier(active: true), identity: BlurFadeModifier(active: false))
-                .animation(.easeIn(duration: 0.12)))
+                .animation(.easeOut(duration: 0.25).delay(0.3)),
+            removal: .opacity.animation(.easeIn(duration: 0.12)))
     }
 }
 
@@ -658,8 +681,7 @@ struct ContentInModifier: ViewModifier {
     let active: Bool
     func body(content: Content) -> some View {
         content
-            .scaleEffect(active ? 0.94 : 1, anchor: .top)
-            .blur(radius: active ? 8 : 0)
+            .scaleEffect(active ? 0.97 : 1, anchor: .top)
             .opacity(active ? 0 : 1)
     }
 }
@@ -670,14 +692,12 @@ enum NotchMotion {
         let wings: Bool
     }
 
-    static func animation(expanded: Bool) -> Animation {
-        expanded
-            ? .spring(response: 0.6, dampingFraction: 0.86)          // open: unhurried, a hint of bounce
-            : .spring(response: 0.46, dampingFraction: 1.0)          // close: settles, never undershoots
-    }
-
-    /// How long until the shape has visually settled after opening/closing.
-    static func settleTime(expanded: Bool) -> TimeInterval { expanded ? 0.5 : 0.42 }
+    // Opening: widen first, then drop down with a soft settle.
+    static let widen = Animation.spring(duration: 0.42, bounce: 0.08)
+    static let drop = Animation.spring(duration: 0.62, bounce: 0.12).delay(0.1)
+    // Closing: lift first, then narrow back into the notch (no bounce: never smaller than the notch).
+    static let lift = Animation.spring(duration: 0.42, bounce: 0)
+    static let narrow = Animation.spring(duration: 0.4, bounce: 0).delay(0.12)
 }
 
 extension Color {

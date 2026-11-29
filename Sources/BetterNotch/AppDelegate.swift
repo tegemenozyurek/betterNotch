@@ -143,8 +143,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: "betterNotch")
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = MenuBarIcon.make()
         let menu = NSMenu()
         let title = NSMenuItem(title: "betterNotch", action: nil, keyEquivalent: "")
         title.isEnabled = false
