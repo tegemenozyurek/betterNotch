@@ -84,24 +84,20 @@ enum PreferredPlayer: String, CaseIterable, Identifiable {
 }
 
 enum CollapsedStyle: String, CaseIterable, Identifiable {
-    case wings, electric, leak, liquid, smoke
+    case wings, liquid, smoke
     var id: Self { self }
     var label: String {
         switch self {
         case .wings: return "Wings"
-        case .electric: return "Electric"
         case .liquid: return "Liquid"
         case .smoke: return "Smoke"
-        case .leak: return "Electric Leak"
         }
     }
     var detail: String {
         switch self {
         case .wings: return "Album art and a mini visualizer on both sides."
-        case .electric: return "The notch's edge comes alive with plasma, racing currents and sparks."
         case .liquid: return "Black liquid drips from the notch with the bass and flows back in."
         case .smoke: return "Soft, colored smoke curls out from under the notch and swells with the music."
-        case .leak: return "Jagged blue-white arcs leak around the notch like a faulty wire and discharge on the beat."
         }
     }
     /// Slim styles draw their effect around a narrow notch instead of showing content.
@@ -266,8 +262,8 @@ final class AppSettings: ObservableObject {
         customAccent = Color(hex: d.string(forKey: "customAccent") ?? "") ?? Default.customAccent
         showArtworkInNotch = v("showArtworkInNotch", Default.showArtworkInNotch)
         artworkPulse = v("artworkPulse", Default.artworkPulse)
-        // "spiral" was the first version of Electric Leak
-        collapsedStyle = d.string(forKey: "collapsedStyle") == "spiral" ? .leak : e("collapsedStyle", Default.collapsedStyle)
+        // removed styles (electric, leak, spiral) fall back to the default
+        collapsedStyle = e("collapsedStyle", Default.collapsedStyle)
         electricIntensity = v("electricIntensity", Default.electricIntensity)
         scrollingTitles = v("scrollingTitles", Default.scrollingTitles)
 

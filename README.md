@@ -28,7 +28,7 @@
 - **Neon glow:** a light that hugs the notch's edge, takes its colors from the album artwork and pulses with the bass.
 - **Liquid Glass:** glass controls on macOS 26, and an optional Liquid Glass panel.
 - **Fits every notched Mac:** the notch size is measured from the screen, never hard-coded.
-- **Five notch styles:** *Wings* (album art + mini visualizer), *Electric Leak* (thin blue-white current creeps along the notch's frame like a leaking wire, spread over the sides, corners and bottom; more arcs with the music), *Electric* (the notch's edge crackles with plasma; bass, mids and treble each drive their own stretch of the edge, with sparks on the beat), *Liquid* (black liquid drips from the notch with the bass and flows back in) and *Smoke* (soft, colored smoke pours out from under the notch and swells with the music).
+- **Three notch styles:** *Wings* (album art + mini visualizer), *Liquid* (black liquid drips from the notch with the bass and flows back in) and *Smoke* (soft, colored smoke pours out from under the notch and swells with the music).
 - **Meeting mode:** in a Google Meet, Zoom, Discord, Teams or FaceTime call, the notch switches to a call view with your call app, a call timer, a live voice visualizer and a system-wide mic mute button. Music pauses when the call starts and resumes after.
 - **Tap gestures:** double tap the case to the right of the trackpad for the next song, to the left for the previous one. Uses the MacBook's built-in motion sensor, with a live test and calibration in Settings.
 - **Scrolling titles:** long song names glide across and back instead of being cut off.
@@ -37,11 +37,9 @@
 - **Lightweight:** a native Swift/SwiftUI menu bar app with no Dock icon.
 
 <p align="center">
-  <img src="docs/screenshots/notch-electric.png" width="420" alt="The Electric notch style: plasma and currents running along the notch's edge">
   <img src="docs/screenshots/notch-liquid.png" width="420" alt="The Liquid notch style: black liquid dripping from the notch">
   <img src="docs/screenshots/notch-smoke.png" width="420" alt="The Smoke notch style: colored smoke pouring out from under the notch">
-  <img src="docs/screenshots/notch-leak.png" width="420" alt="The Electric Leak notch style: thin blue-white arcs creeping along the notch frame">
-  <br><sub>The Electric, Liquid, Smoke and Electric Leak styles.</sub>
+  <br><sub>The Liquid and Smoke styles.</sub>
 </p>
 
 <p align="center">
@@ -99,9 +97,9 @@ The Automation prompt only appears once Spotify or Music is running.
 
 - **Play some music.** The notch grows small "wings" with the album art and a mini visualizer.
 - **Hover over the notch** (or click it, if you choose click in Settings) to open the full player.
-- **Settings:** click the ♪ icon in the menu bar → **Settings…** (⌘,). If you hid the menu bar icon, open betterNotch again from Finder and Settings comes up.
+- **Settings:** click the betterNotch icon in the menu bar (a small screen with a notch and a waveform) → **Settings…** (⌘,). If you hid the menu bar icon, open betterNotch again from Finder and Settings comes up.
 - **Launch at login:** Settings → General → *Launch at login*.
-- **Quit:** ♪ menu → *Quit betterNotch*, or Settings → About.
+- **Quit:** betterNotch menu bar icon → *Quit betterNotch*, or Settings → About.
 
 ## Meeting mode & tap gestures
 
@@ -145,7 +143,8 @@ Settings → Advanced → *Open log file* (`~/Library/Logs/betterNotch.log`), an
 | `NowPlaying.swift` | Spotify / Music via AppleScript, MediaRemote as a fallback, artwork color palette extraction. |
 | `NotchWindow.swift` | The borderless panel above the menu bar, notch measurement, hover and click handling. |
 | `NotchView.swift` | The notch UI, animations, neon glow and visualizer drawing. |
-| `NotchModes.swift` | Electric style, scrolling titles, meeting views, tap feedback. |
+| `NotchModes.swift` | Liquid and Smoke styles, scrolling titles, meeting views, tap feedback. |
+| `MenuBarIcon.swift` | The menu bar glyph, drawn in code as a template image. |
 | `MeetingDetector.swift` | Finds which app uses the microphone (Core Audio process objects) and mutes the mic. |
 | `TapDetector.swift` | Reads the accelerometer and gyroscope to detect double taps on either side of the trackpad. |
 | `AppSettings.swift`, `SettingsView.swift` | Persistent settings and the Settings window. |

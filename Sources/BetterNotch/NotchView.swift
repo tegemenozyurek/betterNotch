@@ -189,27 +189,19 @@ struct NotchRootView: View {
         // undershoot, and the shape must never get smaller than the physical notch.
         .modifier(ClampedFrame(width: frameW, height: height,
                                minWidth: n.width + 2 * Layout.topRadius, minHeight: n.height))
-        // Overlay: the lightning reaches outside the notch but must not affect its layout
+        // Overlay: the style effect reaches outside the notch but must not affect its layout
         .overlay(alignment: .top) {
             if electric && !expanded && !morphing {
                 Group {
-                    if settings.collapsedStyle == .leak {
-                        ElectricLeak(driver: driver, intensity: settings.electricIntensity,
-                                     bodyWidth: width, height: n.height, radius: bottomR,
-                                     active: wingsVisible, useLevel: mode == .meeting)
-                    } else if settings.collapsedStyle == .smoke {
+                    if settings.collapsedStyle == .smoke {
                         SmokeView(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
                                   bodyWidth: width, height: n.height, active: wingsVisible, useLevel: mode == .meeting)
-                    } else if settings.collapsedStyle == .liquid {
+                    } else {
                         LiquidDrops(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
                                     bodyWidth: width, height: n.height, active: wingsVisible, useLevel: mode == .meeting)
-                    } else {
-                        ElectricOutline(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
-                                        bodyWidth: width, height: n.height, radius: bottomR,
-                                        active: wingsVisible, useLevel: mode == .meeting)
                     }
                 }
-                .frame(width: frameW + 2 * ElectricOutline.margin + 40, height: n.height + 90, alignment: .top)
+                .frame(width: frameW + 180, height: n.height + 90, alignment: .top)
                 .fixedSize()
                 .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.4)),
                                         removal: .opacity.animation(.easeIn(duration: 0.1))))
