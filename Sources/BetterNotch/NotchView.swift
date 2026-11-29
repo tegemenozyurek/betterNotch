@@ -91,6 +91,10 @@ struct NotchRootView: View {
     let driver: SpectrumDriver
     var forceMode: NotchMode? = nil   // the Settings preview can pin a mode
     @Namespace private var ns
+    /// True while the notch is growing or shrinking. Glow lines and style effects step
+    /// aside during the morph and come back once the shape has settled.
+    @State private var morphing = false
+    @State private var morphToken = 0
 
     private var mode: NotchMode {
         if let forceMode { return forceMode }
@@ -116,7 +120,7 @@ struct NotchRootView: View {
         let shape = NotchShape(topRadius: Layout.topRadius, bottomRadius: bottomR)
         let outline = NotchOutline(topRadius: Layout.topRadius, bottomRadius: bottomR)
         let accent = mode == .meeting ? Accent.meeting : Accent.resolve(settings, player)
-        let glowOn = settings.neonEnabled && (wingsVisible || expanded) && !(electric && !expanded)
+        let glowOn = settings.neonEnabled && (wingsVisible || expanded) && !(electric && !expanded) && !morphing
         // On a screen without a notch, don't show a black box while idle.
         let hidden = !state.hasHardwareNotch && !wingsVisible && !expanded
         let frameW = width + 2 * Layout.topRadius
@@ -177,7 +181,7 @@ struct NotchRootView: View {
         .frame(width: frameW, height: height)
         // Overlay: the lightning reaches outside the notch but must not affect its layout
         .overlay(alignment: .top) {
-            if electric && !expanded {
+            if electric && !expanded && !morphing {
                 Group {
                     if settings.collapsedStyle == .smoke {
                         SmokeView(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
@@ -193,7 +197,8 @@ struct NotchRootView: View {
                 }
                 .frame(width: frameW + 2 * ElectricOutline.margin + 40, height: n.height + 90, alignment: .top)
                 .fixedSize()
-                .transition(.opacity)
+                .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.4)),
+                                        removal: .opacity.animation(.easeIn(duration: 0.1))))
             }
         }
         .opacity(hidden ? 0 : 1)
@@ -206,6 +211,15 @@ struct NotchRootView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: settings.cardSize)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: settings.cornerRadius)
         .environment(\.colorScheme, .dark)
+        .onChange(of: expanded) { _, isOpen in
+            morphToken += 1
+            let token = morphToken
+            withAnimation(.easeIn(duration: 0.1)) { morphing = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + NotchMotion.settleTime(expanded: isOpen)) {
+                guard token == morphToken else { return }
+                withAnimation(.easeOut(duration: 0.35)) { morphing = false }
+            }
+        }
     }
 }
 
@@ -284,7 +298,7 @@ struct NeonGlow: View {
             }
         }
         .allowsHitTesting(false)
-        .animation(.easeInOut(duration: 0.4), value: active)
+        .animation(active ? .easeOut(duration: 0.4) : .easeIn(duration: 0.1), value: active)
     }
 }
 
@@ -350,10 +364,10 @@ struct ExpandedContent: View {
             HStack(spacing: 14) {
                 Group {
                     if audioOnly {
-                        AudioArtwork(size: 58, corner: 14, tint: accent.primary)
+                        AudioArtwork(size: 50, corner: 12, tint: accent.primary)
                     } else {
                         PulsingArtwork(driver: driver, image: player.artwork, tint: accent.primary,
-                                       size: 58, corner: 14, pulse: settings.artworkPulse ? 0.05 : 0, glow: true)
+                                       size: 50, corner: 12, pulse: settings.artworkPulse ? 0.05 : 0, glow: true)
                     }
                 }
                 .matchedGeometryEffect(id: "art", in: ns)
@@ -381,23 +395,23 @@ struct ExpandedContent: View {
                         .opacity(0.85)
                 }
             }
-            .frame(height: 58)
-            .padding(.top, 12)
+            .frame(height: 50)
+            .padding(.top, 10)
             .stagger(appeared, index: 0)
 
             SpectrumBars(driver: driver, count: settings.barCount, accent: accent,
                          style: settings.visualizerStyle, spacing: settings.barCount > 40 ? 2 : 3, glow: true)
-                .frame(height: 38)
-                .padding(.top, 14)
+                .frame(height: 30)
+                .padding(.top, 10)
                 .stagger(appeared, index: 1)
 
             ControlsRow(player: player, tint: accent.primary)
-                .frame(height: 50)
-                .padding(.top, 12)
+                .frame(height: 44)
+                .padding(.top, 10)
                 .stagger(appeared, index: 2)
         }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
         .frame(width: settings.cardSize.width + 2 * Layout.topRadius,
                height: notchHeight + Layout.panelBody, alignment: .top)
         .background(alignment: .bottom) {
@@ -436,16 +450,16 @@ struct ControlsRow: View {
 
     var body: some View {
         let row = HStack(spacing: 22) {
-            GlassCircleButton(symbol: "backward.fill", diameter: 42, iconSize: 15,
+            GlassCircleButton(symbol: "backward.fill", diameter: 36, iconSize: 13,
                               prominent: false, tint: tint, bounce: prevTick) {
                 prevTick += 1
                 player.previous()
             }
-            GlassCircleButton(symbol: player.isPlaying ? "pause.fill" : "play.fill", diameter: 50, iconSize: 20,
+            GlassCircleButton(symbol: player.isPlaying ? "pause.fill" : "play.fill", diameter: 44, iconSize: 18,
                               prominent: true, tint: tint, bounce: 0) {
                 player.togglePlayPause()
             }
-            GlassCircleButton(symbol: "forward.fill", diameter: 42, iconSize: 15,
+            GlassCircleButton(symbol: "forward.fill", diameter: 36, iconSize: 13,
                               prominent: false, tint: tint, bounce: nextTick) {
                 nextTick += 1
                 player.next()
@@ -634,7 +648,7 @@ extension AnyTransition {
     static var contentSwap: AnyTransition {
         .asymmetric(
             insertion: .modifier(active: ContentInModifier(active: true), identity: ContentInModifier(active: false))
-                .animation(.spring(response: 0.42, dampingFraction: 0.86).delay(0.1)),
+                .animation(.spring(response: 0.45, dampingFraction: 0.88).delay(0.18)),
             removal: .modifier(active: BlurFadeModifier(active: true), identity: BlurFadeModifier(active: false))
                 .animation(.easeIn(duration: 0.12)))
     }
@@ -658,9 +672,12 @@ enum NotchMotion {
 
     static func animation(expanded: Bool) -> Animation {
         expanded
-            ? .spring(response: 0.5, dampingFraction: 0.76)          // open: soft bounce outward
-            : .spring(response: 0.38, dampingFraction: 1.0)          // close: settles, never undershoots
+            ? .spring(response: 0.6, dampingFraction: 0.86)          // open: unhurried, a hint of bounce
+            : .spring(response: 0.46, dampingFraction: 1.0)          // close: settles, never undershoots
     }
+
+    /// How long until the shape has visually settled after opening/closing.
+    static func settleTime(expanded: Bool) -> TimeInterval { expanded ? 0.5 : 0.42 }
 }
 
 extension Color {

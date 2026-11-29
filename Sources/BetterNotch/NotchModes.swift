@@ -220,26 +220,27 @@ struct SmokeView: View {
                 smoke.step(time: t, energy: energy, left: left, right: left + bodyWidth, bottom: height,
                            colors: palette.isEmpty ? [.white] : palette)
 
-                // billowing body: big, very soft, low-alpha puffs that overlap into smoke
+                // the whole plume breathes with the music
+                let breath = 0.45 + 0.55 * min(1, energy)
                 ctx.drawLayer { l in
-                    l.addFilter(.blur(radius: 13))
+                    l.addFilter(.blur(radius: 7))
                     for p in smoke.puffs {
                         let r = p.radius
                         l.fill(Path(ellipseIn: CGRect(x: p.pos.x - r, y: p.pos.y - r * 0.75, width: 2 * r, height: 1.5 * r)),
-                               with: .color(p.color.opacity(p.alpha * 0.3)))
+                               with: .color(p.color.opacity(p.alpha * 0.55 * breath)))
                     }
                 }
                 // thin wisps stretched along the drift direction
                 ctx.drawLayer { l in
-                    l.addFilter(.blur(radius: 4))
-                    for p in smoke.puffs where p.age > 0.2 {
+                    l.addFilter(.blur(radius: 2.5))
+                    for p in smoke.puffs where p.age > 0.15 {
                         let len = max(1, (p.vel.dx * p.vel.dx + p.vel.dy * p.vel.dy).squareRoot())
                         let ux = p.vel.dx / len, uy = p.vel.dy / len
                         var w = Path()
                         w.move(to: CGPoint(x: p.pos.x - ux * p.radius * 0.9, y: p.pos.y - uy * p.radius * 0.9))
                         w.addQuadCurve(to: CGPoint(x: p.pos.x + ux * p.radius * 0.9, y: p.pos.y + uy * p.radius * 0.9),
                                        control: CGPoint(x: p.pos.x - uy * p.radius * 0.5, y: p.pos.y + ux * p.radius * 0.5))
-                        l.stroke(w, with: .color(p.color.opacity(p.alpha * 0.22)), lineWidth: 2.2)
+                        l.stroke(w, with: .color(p.color.opacity(p.alpha * 0.3 * breath)), lineWidth: 1.6)
                     }
                 }
                 // the notch sits on top, so the smoke seems to pour out from underneath it
@@ -271,16 +272,26 @@ final class SmokeSystem: ObservableObject {
     private var lastTime: Double = 0
     private var carry: Double = 0
     private var counter = 0
+    private var previousEnergy: Double = 0
+    private var lastBurst: Double = 0
     var isEmpty: Bool { puffs.isEmpty }
 
     func step(time t: Double, energy: Double, left: CGFloat, right: CGFloat, bottom: CGFloat, colors: [Color]) {
         let dt = lastTime == 0 ? 0 : min(0.05, max(0, t - lastTime))
         lastTime = t
 
-        // Emit: a gentle trickle at rest, a burst of smoke on loud beats
-        carry += dt * (16 + 90 * energy * energy)
-        while carry >= 1, energy > 0 {
-            carry -= 1
+        // Emit: a thin trickle between beats, a puff of smoke on every kick
+        var toEmit = 0
+        carry += dt * (3 + 16 * energy)
+        while carry >= 1 { carry -= 1; toEmit += 1 }
+        let onset = energy - previousEnergy
+        if energy > 0.4, onset > 0.035, t - lastBurst > 0.12 {
+            lastBurst = t
+            toEmit += Int(5 + 9 * min(1, energy))
+        }
+        previousEnergy = previousEnergy * 0.6 + energy * 0.4
+        let kick = t - lastBurst < 0.08 ? 1.6 : 1.0            // burst puffs shoot out faster
+        for _ in 0..<(energy > 0 ? toEmit : 0) {
             counter += 1
             var rng = SeededRandom(seed: UInt64(truncatingIfNeeded: counter &* 2654435761))
             let fromSide = rng.next() < 0.35
@@ -289,28 +300,28 @@ final class SmokeSystem: ObservableObject {
                 let side: Double = rng.next() < 0.5 ? -1 : 1
                 x = side < 0 ? Double(left) + 2 : Double(right) - 2
                 y = rng.range(Double(bottom) * 0.35, Double(bottom) - 4)
-                vx = side * rng.range(14, 34) * (0.6 + energy)
-                vy = rng.range(-2, 10)
+                vx = side * rng.range(12, 28) * (0.5 + energy) * kick
+                vy = rng.range(-2, 8)
             } else {
                 x = rng.range(Double(left) + 14, Double(right) - 14)
                 y = Double(bottom) - 3
-                vx = rng.range(-12, 12)
-                vy = rng.range(8, 22) * (0.6 + energy)
+                vx = rng.range(-10, 10)
+                vy = rng.range(6, 18) * (0.5 + energy) * kick
             }
             // smoke is tinted, not neon: mix the accent with white
             let color = colors[counter % colors.count].blended(withWhite: 0.35)
             puffs.append(Puff(pos: CGPoint(x: x, y: y), vel: CGVector(dx: vx, dy: vy),
-                              radius: rng.range(6, 10), growth: rng.range(14, 24),
-                              age: 0, life: rng.range(1.4, 2.6), color: color, seed: rng.range(0, 100)))
+                              radius: rng.range(2.5, 4.5), growth: rng.range(5, 10),
+                              age: 0, life: rng.range(0.8, 1.5), color: color, seed: rng.range(0, 100)))
         }
 
         // Move: drift + curling turbulence, slow down, grow and fade
         for i in puffs.indices {
             var p = puffs[i]
-            let curlX = sin(p.pos.y * 0.06 + t * 1.3 + p.seed) * 16
-            let curlY = cos(p.pos.x * 0.05 + t * 1.1 + p.seed) * 9
-            p.vel.dx = p.vel.dx * (1 - 1.2 * dt) + curlX * dt
-            p.vel.dy = p.vel.dy * (1 - 1.1 * dt) + curlY * dt - 4 * dt      // smoke rises a little
+            let curlX = sin(p.pos.y * 0.08 + t * 1.6 + p.seed) * 12
+            let curlY = cos(p.pos.x * 0.07 + t * 1.3 + p.seed) * 7
+            p.vel.dx = p.vel.dx * (1 - 2.0 * dt) + curlX * dt
+            p.vel.dy = p.vel.dy * (1 - 1.8 * dt) + curlY * dt - 6 * dt      // smoke rises a little
             p.pos.x += p.vel.dx * dt
             p.pos.y += p.vel.dy * dt
             p.radius += p.growth * dt
@@ -563,8 +574,8 @@ struct MeetingExpandedContent: View {
             Color.clear.frame(height: notchHeight)
 
             HStack(spacing: 14) {
-                CallAppIcon(meeting: meeting, driver: driver, size: 54, corner: 13, ring: true)
-                    .frame(width: 58, height: 58)
+                CallAppIcon(meeting: meeting, driver: driver, size: 46, corner: 11, ring: true)
+                    .frame(width: 50, height: 50)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(meeting.micMuted ? "You're muted" : "On a call")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -586,24 +597,24 @@ struct MeetingExpandedContent: View {
                 Spacer(minLength: 0)
                 LivePill(muted: meeting.micMuted)
             }
-            .frame(height: 58)
-            .padding(.top, 12)
+            .frame(height: 50)
+            .padding(.top, 10)
             .stagger(appeared, index: 0)
 
             SpectrumBars(driver: driver, count: settings.barCount, accent: .meeting,
                          style: .centered, spacing: settings.barCount > 40 ? 2 : 3, glow: true)
-                .frame(height: 38)
-                .padding(.top, 14)
+                .frame(height: 30)
+                .padding(.top, 10)
                 .opacity(meeting.micMuted ? 0.55 : 1)
                 .stagger(appeared, index: 1)
 
             meetingControls
-                .frame(height: 50)
-                .padding(.top, 12)
+                .frame(height: 44)
+                .padding(.top, 10)
                 .stagger(appeared, index: 2)
         }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
         .frame(width: settings.cardSize.width + 2 * Layout.topRadius,
                height: notchHeight + Layout.panelBody, alignment: .top)
         .background(alignment: .bottom) {
@@ -617,21 +628,21 @@ struct MeetingExpandedContent: View {
     @ViewBuilder private var meetingControls: some View {
         let row = HStack(spacing: 22) {
             if meeting.canMute {
-                GlassCircleButton(symbol: meeting.micMuted ? "mic.slash.fill" : "mic.fill", diameter: 50, iconSize: 19,
+                GlassCircleButton(symbol: meeting.micMuted ? "mic.slash.fill" : "mic.fill", diameter: 44, iconSize: 17,
                                   prominent: true, tint: meeting.micMuted ? .red : Accent.meeting.primary, bounce: 0) {
                     meeting.toggleMute()
                 }
                 .help(meeting.micMuted ? "Unmute microphone" : "Mute microphone")
             }
             if meeting.app?.bundleID != nil {
-                GlassCircleButton(symbol: "arrow.up.forward.app.fill", diameter: 42, iconSize: 15,
+                GlassCircleButton(symbol: "arrow.up.forward.app.fill", diameter: 36, iconSize: 13,
                                   prominent: false, tint: .white, bounce: 0) {
                     meeting.openCallApp()
                 }
                 .help("Open \(meeting.displayName)")
             }
             if player.hasTrack {
-                GlassCircleButton(symbol: player.isPlaying ? "pause.fill" : "music.note", diameter: 42, iconSize: 15,
+                GlassCircleButton(symbol: player.isPlaying ? "pause.fill" : "music.note", diameter: 36, iconSize: 13,
                                   prominent: false, tint: .white, bounce: 0) {
                     player.togglePlayPause()
                 }

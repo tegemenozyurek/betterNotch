@@ -25,7 +25,7 @@ final class NotchState: ObservableObject {
 enum Layout {
     static let topRadius: CGFloat = 8          // top corners curving into the menu bar
     static let notchBleed = CGSize(width: 2, height: 2)   // always cover slightly more than the notch
-    static let panelBody: CGFloat = 202        // expanded height below the notch
+    static let panelBody: CGFloat = 170        // expanded height below the notch
     static let electricWing: CGFloat = 9       // slim sides in the Electric style
     static let panelSize = CGSize(width: 680, height: 380)   // room for the glow
 

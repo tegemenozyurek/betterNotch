@@ -28,9 +28,9 @@ enum CardSize: String, CaseIterable, Identifiable {
     var label: String { rawValue.capitalized }
     var width: CGFloat {
         switch self {
-        case .compact: return 360
-        case .regular: return 410
-        case .large: return 470
+        case .compact: return 330
+        case .regular: return 375
+        case .large: return 430
         }
     }
 }
