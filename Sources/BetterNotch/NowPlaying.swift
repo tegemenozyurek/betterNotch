@@ -63,7 +63,7 @@ final class NowPlayingModel: ObservableObject {
         }
     }
 
-    // MARK: Kontroller
+    // MARK: Controls
 
     func togglePlayPause() {
         isPlaying.toggle()   // instant feedback
@@ -86,7 +86,7 @@ final class NowPlayingModel: ObservableObject {
         }
     }
 
-    // MARK: Yoklama
+    // MARK: Polling
 
     func refresh() {
         let spotify = Self.isRunning("com.spotify.client")
@@ -126,9 +126,14 @@ final class NowPlayingModel: ObservableObject {
     }
 
     private var artworkKeyOnQueue = ""
+    /// Consecutive empty polls. AppleScript sometimes returns nothing for a moment
+    /// (app switching, track changes); only clear after a few misses so the notch doesn't flicker.
+    private var missCount = 0
 
     private func apply(_ s: TrackSnapshot?) {
         guard let s else {
+            missCount += 1
+            guard missCount >= 3 else { return }
             if hasTrack {
                 title = ""; artist = ""; artwork = nil; tint = .white; palette = Self.defaultPalette
                 source = nil; sourceIcon = nil; artworkKey = ""
@@ -136,6 +141,7 @@ final class NowPlayingModel: ObservableObject {
             isPlaying = false
             return
         }
+        missCount = 0
         if title != s.title { title = s.title }
         if artist != s.artist { artist = s.artist }
         if isPlaying != s.isPlaying { isPlaying = s.isPlaying }

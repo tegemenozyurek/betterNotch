@@ -28,11 +28,21 @@
 - **Neon glow:** a light that hugs the notch's edge, takes its colors from the album artwork and pulses with the bass.
 - **Liquid Glass:** glass controls on macOS 26, and an optional Liquid Glass panel.
 - **Fits every notched Mac:** the notch size is measured from the screen, never hard-coded.
-- **Lots of settings:** open/close behavior, delays, haptics, panel size and style, accent color, glow intensity, spread and flow, visualizer style, bar count, sensitivity, smoothing and more. Every page has **Restore Defaults**.
+- **Two notch styles:** *Wings* (album art + mini visualizer) or *Electric*, a slim notch with lightning crackling off its sides to the beat.
+- **Meeting mode:** in a Google Meet, Zoom, Discord, Teams or FaceTime call, the notch switches to a call view with your call app, a call timer, a live voice visualizer and a system-wide mic mute button. Music pauses when the call starts and resumes after.
+- **Tap gestures:** double tap the case to the right of the trackpad for the next song, to the left for the previous one. Uses the MacBook's built-in motion sensor, with a live test and calibration in Settings.
+- **Scrolling titles:** long song names glide across and back instead of being cut off.
+- **Plays nice with full screen apps:** by default the notch only opens on click there, so it never covers an app's toolbar.
+- **Settings with a live preview:** every page shows the real notch reacting as you change things. Every page has **Restore Defaults**.
 - **Lightweight:** a native Swift/SwiftUI menu bar app with no Dock icon.
 
 <p align="center">
-  <img src="docs/screenshots/settings.png" width="460" alt="betterNotch Settings window with General, Appearance, Neon Glow, Visualizer, Playback, Advanced and About tabs">
+  <img src="docs/screenshots/notch-electric.png" width="520" alt="The Electric notch style: a slim notch with lightning on both sides">
+  <br><sub>The Electric style.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/settings.png" width="640" alt="betterNotch Settings window with General, Appearance, Neon Glow, Visualizer, Playback, Advanced and About tabs">
 </p>
 
 ## Requirements
@@ -90,6 +100,11 @@ The Automation prompt only appears once Spotify or Music is running.
 - **Launch at login:** Settings → General → *Launch at login*.
 - **Quit:** ♪ menu → *Quit betterNotch*, or Settings → About.
 
+## Meeting mode & tap gestures
+
+- **Meeting mode** turns on automatically when an app uses your microphone and names the app (Meet in any browser, Zoom, Discord, Teams, FaceTime, Slack, WhatsApp, Webex…). Configure it in Settings → Meeting Mode.
+- **Tap gestures** are off by default. Turn them on in Settings → Tap Gestures, press **Calibrate**, and tap once on the right of the trackpad so betterNotch learns your Mac's orientation. Use the live test to find a comfortable sensitivity. Taps need to be a deliberate, isolated double tap, so typing won't skip songs.
+
 ## Supported players
 
 | Player | Song info & artwork | Controls | Visualizer |
@@ -127,6 +142,9 @@ Settings → Advanced → *Open log file* (`~/Library/Logs/betterNotch.log`), an
 | `NowPlaying.swift` | Spotify / Music via AppleScript, MediaRemote as a fallback, artwork color palette extraction. |
 | `NotchWindow.swift` | The borderless panel above the menu bar, notch measurement, hover and click handling. |
 | `NotchView.swift` | The notch UI, animations, neon glow and visualizer drawing. |
+| `NotchModes.swift` | Electric style, scrolling titles, meeting views, tap feedback. |
+| `MeetingDetector.swift` | Finds which app uses the microphone (Core Audio process objects) and mutes the mic. |
+| `TapDetector.swift` | Reads the accelerometer and gyroscope to detect double taps on either side of the trackpad. |
 | `AppSettings.swift`, `SettingsView.swift` | Persistent settings and the Settings window. |
 
 **Development tip:** launch with `open -a betterNotch --args --preview-expanded` to keep the notch open while you work on the UI or take screenshots.

@@ -83,6 +83,28 @@ enum PreferredPlayer: String, CaseIterable, Identifiable {
     }
 }
 
+enum CollapsedStyle: String, CaseIterable, Identifiable {
+    case wings, electric
+    var id: Self { self }
+    var label: String { self == .wings ? "Wings" : "Electric" }
+    var detail: String {
+        self == .wings ? "Album art and a mini visualizer on both sides."
+                       : "A slim notch with lightning crackling off its sides."
+    }
+}
+
+enum FullScreenBehavior: String, CaseIterable, Identifiable {
+    case clickOnly, hide, normal
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .clickOnly: return "Open on click only"
+        case .hide: return "Hide"
+        case .normal: return "Same as desktop"
+        }
+    }
+}
+
 // MARK: - Store
 
 /// All user settings, persisted in UserDefaults.
@@ -98,6 +120,7 @@ final class AppSettings: ObservableObject {
     @Published var showMenuBarIcon: Bool { didSet { d.set(showMenuBarIcon, forKey: "showMenuBarIcon") } }
     @Published var display: DisplayChoice { didSet { d.set(display.rawValue, forKey: "display") } }
     @Published var keepVisibleWhenPaused: Bool { didSet { d.set(keepVisibleWhenPaused, forKey: "keepVisibleWhenPaused") } }
+    @Published var fullScreenBehavior: FullScreenBehavior { didSet { d.set(fullScreenBehavior.rawValue, forKey: "fullScreenBehavior") } }
 
     // Appearance
     @Published var surfaceStyle: SurfaceStyle { didSet { d.set(surfaceStyle.rawValue, forKey: "surfaceStyle") } }
@@ -107,6 +130,9 @@ final class AppSettings: ObservableObject {
     @Published var customAccent: Color { didSet { d.set(customAccent.hexString, forKey: "customAccent") } }
     @Published var showArtworkInNotch: Bool { didSet { d.set(showArtworkInNotch, forKey: "showArtworkInNotch") } }
     @Published var artworkPulse: Bool { didSet { d.set(artworkPulse, forKey: "artworkPulse") } }
+    @Published var collapsedStyle: CollapsedStyle { didSet { d.set(collapsedStyle.rawValue, forKey: "collapsedStyle") } }
+    @Published var electricIntensity: Double { didSet { d.set(electricIntensity, forKey: "electricIntensity") } }
+    @Published var scrollingTitles: Bool { didSet { d.set(scrollingTitles, forKey: "scrollingTitles") } }
 
     // Neon glow
     @Published var neonEnabled: Bool { didSet { d.set(neonEnabled, forKey: "neonEnabled") } }
@@ -131,6 +157,17 @@ final class AppSettings: ObservableObject {
     @Published var showSourceIcon: Bool { didSet { d.set(showSourceIcon, forKey: "showSourceIcon") } }
     @Published var showArtist: Bool { didSet { d.set(showArtist, forKey: "showArtist") } }
 
+    // Meeting mode
+    @Published var meetingMode: Bool { didSet { d.set(meetingMode, forKey: "meetingMode") } }
+    @Published var pauseMusicOnCall: Bool { didSet { d.set(pauseMusicOnCall, forKey: "pauseMusicOnCall") } }
+    @Published var resumeMusicAfterCall: Bool { didSet { d.set(resumeMusicAfterCall, forKey: "resumeMusicAfterCall") } }
+    @Published var showCallTimer: Bool { didSet { d.set(showCallTimer, forKey: "showCallTimer") } }
+
+    // Gestures
+    @Published var tapGestures: Bool { didSet { d.set(tapGestures, forKey: "tapGestures") } }
+    @Published var tapSensitivity: Double { didSet { d.set(tapSensitivity, forKey: "tapSensitivity") } }
+    @Published var tapSwapSides: Bool { didSet { d.set(tapSwapSides, forKey: "tapSwapSides") } }
+
     // Advanced
     @Published var heightAdjust: Double { didSet { d.set(heightAdjust, forKey: "heightAdjust") } }
     @Published var widthAdjust: Double { didSet { d.set(widthAdjust, forKey: "widthAdjust") } }
@@ -144,6 +181,7 @@ final class AppSettings: ObservableObject {
         static let showMenuBarIcon = true
         static let display = DisplayChoice.notch
         static let keepVisibleWhenPaused = true
+        static let fullScreenBehavior = FullScreenBehavior.clickOnly
 
         static let surfaceStyle = SurfaceStyle.solid
         static let cardSize = CardSize.regular
@@ -152,6 +190,18 @@ final class AppSettings: ObservableObject {
         static let customAccent = Color(red: 1, green: 0.27, blue: 0.55)
         static let showArtworkInNotch = true
         static let artworkPulse = true
+        static let collapsedStyle = CollapsedStyle.wings
+        static let electricIntensity = 0.8
+        static let scrollingTitles = true
+
+        static let meetingMode = true
+        static let pauseMusicOnCall = true
+        static let resumeMusicAfterCall = true
+        static let showCallTimer = true
+
+        static let tapGestures = false
+        static let tapSensitivity = 0.4
+        static let tapSwapSides = false
 
         static let neonEnabled = true
         static let neonIntensity = 0.85
@@ -177,7 +227,7 @@ final class AppSettings: ObservableObject {
         static let widthAdjust = 0.0
     }
 
-    enum Section: CaseIterable { case general, appearance, glow, visualizer, playback, advanced }
+    enum Section: CaseIterable { case general, appearance, glow, visualizer, playback, meeting, gestures, advanced }
 
     private init() {
         let d = UserDefaults.standard
@@ -192,6 +242,7 @@ final class AppSettings: ObservableObject {
         showMenuBarIcon = v("showMenuBarIcon", Default.showMenuBarIcon)
         display = e("display", Default.display)
         keepVisibleWhenPaused = v("keepVisibleWhenPaused", Default.keepVisibleWhenPaused)
+        fullScreenBehavior = e("fullScreenBehavior", Default.fullScreenBehavior)
 
         surfaceStyle = e("surfaceStyle", Default.surfaceStyle)
         cardSize = e("cardSize", Default.cardSize)
@@ -200,6 +251,18 @@ final class AppSettings: ObservableObject {
         customAccent = Color(hex: d.string(forKey: "customAccent") ?? "") ?? Default.customAccent
         showArtworkInNotch = v("showArtworkInNotch", Default.showArtworkInNotch)
         artworkPulse = v("artworkPulse", Default.artworkPulse)
+        collapsedStyle = e("collapsedStyle", Default.collapsedStyle)
+        electricIntensity = v("electricIntensity", Default.electricIntensity)
+        scrollingTitles = v("scrollingTitles", Default.scrollingTitles)
+
+        meetingMode = v("meetingMode", Default.meetingMode)
+        pauseMusicOnCall = v("pauseMusicOnCall", Default.pauseMusicOnCall)
+        resumeMusicAfterCall = v("resumeMusicAfterCall", Default.resumeMusicAfterCall)
+        showCallTimer = v("showCallTimer", Default.showCallTimer)
+
+        tapGestures = v("tapGestures", Default.tapGestures)
+        tapSensitivity = v("tapSensitivity", Default.tapSensitivity)
+        tapSwapSides = v("tapSwapSides", Default.tapSwapSides)
 
         neonEnabled = v("neonEnabled", Default.neonEnabled)
         neonIntensity = v("neonIntensity", Default.neonIntensity)
@@ -236,6 +299,7 @@ final class AppSettings: ObservableObject {
             showMenuBarIcon = Default.showMenuBarIcon
             display = Default.display
             keepVisibleWhenPaused = Default.keepVisibleWhenPaused
+            fullScreenBehavior = Default.fullScreenBehavior
         case .appearance:
             surfaceStyle = Default.surfaceStyle
             cardSize = Default.cardSize
@@ -244,6 +308,9 @@ final class AppSettings: ObservableObject {
             customAccent = Default.customAccent
             showArtworkInNotch = Default.showArtworkInNotch
             artworkPulse = Default.artworkPulse
+            collapsedStyle = Default.collapsedStyle
+            electricIntensity = Default.electricIntensity
+            scrollingTitles = Default.scrollingTitles
         case .glow:
             neonEnabled = Default.neonEnabled
             neonIntensity = Default.neonIntensity
@@ -264,6 +331,15 @@ final class AppSettings: ObservableObject {
             preferredPlayer = Default.preferredPlayer
             showSourceIcon = Default.showSourceIcon
             showArtist = Default.showArtist
+        case .meeting:
+            meetingMode = Default.meetingMode
+            pauseMusicOnCall = Default.pauseMusicOnCall
+            resumeMusicAfterCall = Default.resumeMusicAfterCall
+            showCallTimer = Default.showCallTimer
+        case .gestures:
+            tapGestures = Default.tapGestures
+            tapSensitivity = Default.tapSensitivity
+            tapSwapSides = Default.tapSwapSides
         case .advanced:
             heightAdjust = Default.heightAdjust
             widthAdjust = Default.widthAdjust

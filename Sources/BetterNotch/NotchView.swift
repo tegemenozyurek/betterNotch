@@ -87,26 +87,36 @@ struct NotchRootView: View {
     @ObservedObject var state: NotchState
     @ObservedObject var player: NowPlayingModel
     @ObservedObject var settings: AppSettings
+    @ObservedObject var meeting: MeetingDetector
     let driver: SpectrumDriver
+    var forceMode: NotchMode? = nil   // the Settings preview can pin a mode
     @Namespace private var ns
 
-    private var wingsVisible: Bool {
-        if state.isExpanded { return false }
-        if player.hasTrack && (player.isPlaying || settings.keepVisibleWhenPaused) { return true }
-        return state.audioActive
+    private var mode: NotchMode {
+        if let forceMode { return forceMode }
+        if settings.meetingMode && meeting.isActive { return .meeting }
+        if player.hasTrack && player.isPlaying { return .music }
+        // Paused song + other audio (a video, a call…): don't pretend the old song is playing
+        if state.audioActive { return .audio }
+        if player.hasTrack && settings.keepVisibleWhenPaused { return .music }
+        return .idle
     }
+
+    private var wingsVisible: Bool { !state.isExpanded && mode != .idle }
 
     var body: some View {
         let n = state.fittedNotchSize(settings)
         let wing = Layout.wingWidth(notchHeight: n.height)
         let expanded = state.isExpanded
-        let width = expanded ? settings.cardSize.width : n.width + (wingsVisible ? 2 * wing : 0)
+        let electric = settings.collapsedStyle == .electric
+        let sideWidth = electric ? Layout.electricWing : wing
+        let width = expanded ? settings.cardSize.width : n.width + (wingsVisible ? 2 * sideWidth : 0)
         let height = expanded ? n.height + Layout.panelBody : n.height
         let bottomR = expanded ? settings.cornerRadius : (wingsVisible ? 12 : 10)
         let shape = NotchShape(topRadius: Layout.topRadius, bottomRadius: bottomR)
         let outline = NotchOutline(topRadius: Layout.topRadius, bottomRadius: bottomR)
-        let accent = Accent.resolve(settings, player)
-        let glowOn = settings.neonEnabled && (wingsVisible || expanded)
+        let accent = mode == .meeting ? Accent.meeting : Accent.resolve(settings, player)
+        let glowOn = settings.neonEnabled && (wingsVisible || expanded) && !(electric && !expanded)
         // On a screen without a notch, don't show a black box while idle.
         let hidden = !state.hasHardwareNotch && !wingsVisible && !expanded
         let frameW = width + 2 * Layout.topRadius
@@ -130,13 +140,25 @@ struct NotchRootView: View {
 
             ZStack(alignment: .top) {
                 if expanded {
-                    ExpandedContent(state: state, player: player, settings: settings, driver: driver,
-                                    accent: accent, notchHeight: n.height, ns: ns)
-                        .transition(.contentSwap)
-                } else if wingsVisible {
-                    CollapsedContent(player: player, settings: settings, driver: driver, accent: accent,
-                                     notchSize: n, ns: ns)
-                        .transition(.contentSwap)
+                    if mode == .meeting {
+                        MeetingExpandedContent(meeting: meeting, settings: settings, player: player,
+                                               driver: driver, notchHeight: n.height)
+                            .transition(.contentSwap)
+                    } else {
+                        ExpandedContent(state: state, player: player, settings: settings, driver: driver,
+                                        accent: accent, notchHeight: n.height, audioOnly: mode == .audio, ns: ns)
+                            .transition(.contentSwap)
+                    }
+                } else if wingsVisible && !electric {
+                    Group {
+                        if mode == .meeting {
+                            MeetingCollapsedContent(meeting: meeting, settings: settings, driver: driver, notchSize: n)
+                        } else {
+                            CollapsedContent(player: player, settings: settings, driver: driver, accent: accent,
+                                             notchSize: n, audioOnly: mode == .audio, ns: ns)
+                        }
+                    }
+                    .transition(.contentSwap)
                 }
             }
             .frame(width: frameW, height: height, alignment: .top)
@@ -146,13 +168,30 @@ struct NotchRootView: View {
                 NeonGlow(driver: driver, settings: settings, palette: accent.palette,
                          shape: outline, active: glowOn, layer: .rim)
             }
+
+
+            if !expanded && !electric {
+                GestureFlashView(flash: state.flash, notchSize: n, tint: accent.primary)
+            }
         }
         .frame(width: frameW, height: height)
+        // Overlay: the lightning reaches outside the notch but must not affect its layout
+        .overlay(alignment: .top) {
+            if electric && !expanded {
+                ElectricArcs(driver: driver, palette: accent.palette, intensity: settings.electricIntensity,
+                             bodyWidth: width, height: n.height, active: wingsVisible, useLevel: mode == .meeting)
+                    .frame(width: frameW + 2 * ElectricArcs.margin, height: n.height + 50, alignment: .top)
+                    .fixedSize()
+                    .transition(.opacity)
+            }
+        }
         .opacity(hidden ? 0 : 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
         // Growing may overshoot (feels alive); shrinking never undershoots the notch.
         .animation(NotchMotion.animation(expanded: expanded), value: NotchMotion.Phase(expanded: expanded, wings: wingsVisible))
+        .animation(.spring(response: 0.45, dampingFraction: 1.0), value: settings.collapsedStyle)
+        .animation(.easeInOut(duration: 0.35), value: mode)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: settings.cardSize)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: settings.cornerRadius)
         .environment(\.colorScheme, .dark)
@@ -246,6 +285,7 @@ struct CollapsedContent: View {
     let driver: SpectrumDriver
     let accent: Accent
     let notchSize: CGSize
+    var audioOnly = false
     let ns: Namespace.ID
 
     var body: some View {
@@ -253,7 +293,10 @@ struct CollapsedContent: View {
         let wing = Layout.wingWidth(notchHeight: h)
         HStack(spacing: 0) {
             Group {
-                if settings.showArtworkInNotch {
+                if audioOnly {
+                    AudioArtwork(size: h - 10, corner: 6, tint: accent.primary)
+                        .matchedGeometryEffect(id: "art", in: ns)
+                } else if settings.showArtworkInNotch {
                     PulsingArtwork(driver: driver, image: player.artwork, tint: accent.primary,
                                    size: h - 10, corner: 6, pulse: settings.artworkPulse ? 0.07 : 0, glow: false)
                         .matchedGeometryEffect(id: "art", in: ns)
@@ -285,6 +328,7 @@ struct ExpandedContent: View {
     let driver: SpectrumDriver
     let accent: Accent
     let notchHeight: CGFloat
+    var audioOnly = false
     let ns: Namespace.ID
     @State private var appeared = false
 
@@ -293,22 +337,24 @@ struct ExpandedContent: View {
             Color.clear.frame(height: notchHeight)
 
             HStack(spacing: 14) {
-                PulsingArtwork(driver: driver, image: player.artwork, tint: accent.primary,
-                               size: 58, corner: 14, pulse: settings.artworkPulse ? 0.05 : 0, glow: true)
-                    .matchedGeometryEffect(id: "art", in: ns)
+                Group {
+                    if audioOnly {
+                        AudioArtwork(size: 58, corner: 14, tint: accent.primary)
+                    } else {
+                        PulsingArtwork(driver: driver, image: player.artwork, tint: accent.primary,
+                                       size: 58, corner: 14, pulse: settings.artworkPulse ? 0.05 : 0, glow: true)
+                    }
+                }
+                .matchedGeometryEffect(id: "art", in: ns)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(player.hasTrack ? player.title : "Nothing playing")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .id("t-\(player.title)")
+                    MarqueeText(text: title, font: .system(size: 15, weight: .semibold, design: .rounded),
+                                color: .white, height: 20, enabled: settings.scrollingTitles)
+                        .id("t-\(title)")
                         .transition(.push(from: .bottom).combined(with: .opacity))
-                    if settings.showArtist || !player.hasTrack {
-                        Text(subtitle)
-                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.6))
-                            .lineLimit(1)
+                    if settings.showArtist || !player.hasTrack || audioOnly {
+                        MarqueeText(text: subtitle, font: .system(size: 12.5, weight: .medium, design: .rounded),
+                                    color: .white.opacity(0.6), height: 17, enabled: settings.scrollingTitles)
                             .id("a-\(subtitle)")
                             .transition(.push(from: .bottom).combined(with: .opacity))
                     }
@@ -356,8 +402,14 @@ struct ExpandedContent: View {
         .onAppear { appeared = true }
     }
 
+    private var title: String {
+        if audioOnly { return "Something's playing" }
+        return player.hasTrack ? player.title : "Nothing playing"
+    }
+
     private var subtitle: String {
         if let err = state.audioError { return err }
+        if audioOnly { return player.hasTrack ? "System audio · \(player.title) paused" : "System audio" }
         if player.hasTrack { return player.artist }
         return state.audioActive ? "System audio" : "Play something and watch it dance"
     }
