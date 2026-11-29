@@ -139,10 +139,10 @@ struct NotchRootView: View {
             if state.hasHardwareNotch {
                 NotchShape(topRadius: Layout.topRadius, bottomRadius: 10)
                     .fill(Color.black)
-                    // tucked 2 pt inside the notch's own bottom edge so it never shows a seam,
-                    // still taller than the physical cutout (the fitted size includes a bleed)
-                    .frame(width: n.width + 2 * Layout.topRadius - 4, height: n.height - 2)
-                    .frame(width: frameW, height: height, alignment: .top)
+                    // as wide as the fitted notch (which already includes a bleed), 1 pt shy of its
+                    // bottom so its edge sits inside the shape and never shows a seam
+                    .frame(width: n.width + 2 * Layout.topRadius, height: n.height - 1)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .transaction { $0.animation = nil }
             }
 
@@ -172,7 +172,7 @@ struct NotchRootView: View {
                     .transition(.contentSwap)
                 }
             }
-            .frame(width: frameW, height: height, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipShape(shape)
 
             if settings.neonRim {
@@ -185,7 +185,10 @@ struct NotchRootView: View {
                 GestureFlashView(flash: state.flash, notchSize: n, tint: accent.primary)
             }
         }
-        .frame(width: frameW, height: height)
+        // Every animated frame is clamped to the notch's size: springs can briefly combine and
+        // undershoot, and the shape must never get smaller than the physical notch.
+        .modifier(ClampedFrame(width: frameW, height: height,
+                               minWidth: n.width + 2 * Layout.topRadius, minHeight: n.height))
         // Overlay: the lightning reaches outside the notch but must not affect its layout
         .overlay(alignment: .top) {
             if electric && !expanded && !morphing {
@@ -220,6 +223,23 @@ struct NotchRootView: View {
         .environment(\.colorScheme, .dark)
         .onAppear { wide = expanded; tall = expanded }
         .onChange(of: expanded) { _, isOpen in morph(open: isOpen) }
+    }
+}
+
+/// A frame whose animated size can never go below a minimum (applied on every frame).
+struct ClampedFrame: ViewModifier, Animatable {
+    var width: CGFloat
+    var height: CGFloat
+    let minWidth: CGFloat
+    let minHeight: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(width, height) }
+        set { width = newValue.first; height = newValue.second }
+    }
+
+    func body(content: Content) -> some View {
+        content.frame(width: max(width, minWidth), height: max(height, minHeight))
     }
 }
 
@@ -651,7 +671,7 @@ extension View {
         self
             .opacity(appeared ? 1 : 0)
             .offset(y: appeared ? 0 : 6)
-            .animation(.spring(duration: 0.45, bounce: 0).delay(0.34 + 0.05 * Double(index)),
+            .animation(.spring(duration: 0.5, bounce: 0).delay(0.46 + 0.06 * Double(index)),
                        value: appeared)
     }
 }
@@ -672,7 +692,7 @@ extension AnyTransition {
     static var contentSwap: AnyTransition {
         .asymmetric(
             insertion: .modifier(active: ContentInModifier(active: true), identity: ContentInModifier(active: false))
-                .animation(.easeOut(duration: 0.25).delay(0.3)),
+                .animation(.easeOut(duration: 0.32).delay(0.42)),
             removal: .opacity.animation(.easeIn(duration: 0.12)))
     }
 }
@@ -693,11 +713,11 @@ enum NotchMotion {
     }
 
     // Opening: widen first, then drop down with a soft settle.
-    static let widen = Animation.spring(duration: 0.42, bounce: 0.08)
-    static let drop = Animation.spring(duration: 0.62, bounce: 0.12).delay(0.1)
+    static let widen = Animation.spring(duration: 0.56, bounce: 0.06)
+    static let drop = Animation.spring(duration: 0.82, bounce: 0.1).delay(0.14)
     // Closing: lift first, then narrow back into the notch (no bounce: never smaller than the notch).
-    static let lift = Animation.spring(duration: 0.42, bounce: 0)
-    static let narrow = Animation.spring(duration: 0.4, bounce: 0).delay(0.12)
+    static let lift = Animation.spring(duration: 0.56, bounce: 0)
+    static let narrow = Animation.spring(duration: 0.52, bounce: 0).delay(0.16)
 }
 
 extension Color {
